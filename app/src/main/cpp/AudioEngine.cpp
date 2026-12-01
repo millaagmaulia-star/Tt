@@ -298,23 +298,27 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* oboeStream
                          mDelayInL.data(), mDelayInR.data(),
                          framesToProcess, anySolo, bypassMicMonitor);
 
-    // 4. Aux Bus Processing (Schroeder Reverb + Stereo Delay)
+    // 4. Aux Bus Processing: Clean Vocal Echo first -> 18% glued into Natural Stereo Reverb
+    mDelay.processAccumulate(mDelayInL.data(), mDelayInR.data(),
+                             mAuxOutL.data(), mAuxOutR.data(), framesToProcess);
+    const float dlyReturn = mAuxDelayReturn.load(std::memory_order_relaxed);
+    for (int32_t i = 0; i < framesToProcess; ++i) {
+        const float echoL = mAuxOutL[i] * dlyReturn;
+        const float echoR = mAuxOutR[i] * dlyReturn;
+        mMasterL[i] += echoL;
+        mMasterR[i] += echoR;
+        mReverbInL[i] += echoL * 0.18f;
+        mReverbInR[i] += echoR * 0.18f;
+    }
+
+    std::fill_n(mAuxOutL.data(), framesToProcess, 0.0f);
+    std::fill_n(mAuxOutR.data(), framesToProcess, 0.0f);
     mReverb.processAccumulate(mReverbInL.data(), mReverbInR.data(),
                               mAuxOutL.data(), mAuxOutR.data(), framesToProcess);
     const float revReturn = mAuxReverbReturn.load(std::memory_order_relaxed);
     for (int32_t i = 0; i < framesToProcess; ++i) {
         mMasterL[i] += mAuxOutL[i] * revReturn;
         mMasterR[i] += mAuxOutR[i] * revReturn;
-    }
-
-    std::fill_n(mAuxOutL.data(), framesToProcess, 0.0f);
-    std::fill_n(mAuxOutR.data(), framesToProcess, 0.0f);
-    mDelay.processAccumulate(mDelayInL.data(), mDelayInR.data(),
-                             mAuxOutL.data(), mAuxOutR.data(), framesToProcess);
-    const float dlyReturn = mAuxDelayReturn.load(std::memory_order_relaxed);
-    for (int32_t i = 0; i < framesToProcess; ++i) {
-        mMasterL[i] += mAuxOutL[i] * dlyReturn;
-        mMasterR[i] += mAuxOutR[i] * dlyReturn;
     }
 
     // 5. Mix Pre-loaded RAM Sample Pads into Master Bus

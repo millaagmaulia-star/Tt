@@ -45,7 +45,10 @@ data class MixerProjectState(
     var reverbDamping: Float = 0.38f,
     var reverbPreDelayMs: Float = 24.0f,
     var reverbStereoWidth: Float = 1.65f,
-    var currentVideoId: String = "jfKfPfyJRdk",
+    var delayTimeMs: Float = 310f,
+    var delayFeedback: Float = 0.34f,
+    var delayDucking: Float = 0.55f,
+    var currentVideoId: String = "M7lc1UVf-VE",
     val channels: MutableList<ChannelState> = mutableListOf(
         ChannelState(
             index = 0,
@@ -175,6 +178,9 @@ object PresetManager {
                 state.reverbDamping = 0.36f
                 state.reverbPreDelayMs = 24f
                 state.reverbStereoWidth = 1.65f
+                state.delayTimeMs = 310f
+                state.delayFeedback = 0.34f
+                state.delayDucking = 0.58f
                 state.softLimiterEnabled = true
             }
 
@@ -224,6 +230,9 @@ object PresetManager {
                 state.reverbDamping = 0.52f
                 state.reverbPreDelayMs = 28f
                 state.reverbStereoWidth = 1.75f
+                state.delayTimeMs = 340f
+                state.delayFeedback = 0.28f
+                state.delayDucking = 0.65f
                 state.softLimiterEnabled = true
             }
 
@@ -274,6 +283,9 @@ object PresetManager {
                 state.reverbDamping = 0.28f
                 state.reverbPreDelayMs = 18f
                 state.reverbStereoWidth = 1.55f
+                state.delayTimeMs = 275f
+                state.delayFeedback = 0.38f
+                state.delayDucking = 0.50f
                 state.softLimiterEnabled = true
             }
         }
@@ -317,6 +329,11 @@ object PresetManager {
             state.reverbPreDelayMs,
             state.reverbStereoWidth
         )
+        AudioEngineBridge.nativeSetDelayParams(
+            state.delayTimeMs,
+            state.delayFeedback,
+            state.delayDucking
+        )
     }
 
     fun toJson(state: MixerProjectState): JSONObject {
@@ -333,6 +350,9 @@ object PresetManager {
         root.put("reverbDamping", state.reverbDamping.toDouble())
         root.put("reverbPreDelayMs", state.reverbPreDelayMs.toDouble())
         root.put("reverbStereoWidth", state.reverbStereoWidth.toDouble())
+        root.put("delayTimeMs", state.delayTimeMs.toDouble())
+        root.put("delayFeedback", state.delayFeedback.toDouble())
+        root.put("delayDucking", state.delayDucking.toDouble())
         root.put("currentVideoId", state.currentVideoId)
 
         val arr = JSONArray()
@@ -406,7 +426,10 @@ object PresetManager {
                 reverbDamping = obj.optDouble("reverbDamping", 0.38).toFloat(),
                 reverbPreDelayMs = obj.optDouble("reverbPreDelayMs", 24.0).toFloat(),
                 reverbStereoWidth = obj.optDouble("reverbStereoWidth", 1.65).toFloat(),
-                currentVideoId = obj.optString("currentVideoId", "jfKfPfyJRdk")
+                delayTimeMs = obj.optDouble("delayTimeMs", 310.0).toFloat(),
+                delayFeedback = obj.optDouble("delayFeedback", 0.34).toFloat(),
+                delayDucking = obj.optDouble("delayDucking", 0.55).toFloat(),
+                currentVideoId = obj.optString("currentVideoId", "M7lc1UVf-VE")
             )
             val arr = obj.optJSONArray("channels")
             if (arr != null && arr.length() == 4) {

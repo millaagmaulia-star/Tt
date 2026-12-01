@@ -11,12 +11,19 @@ import android.media.AudioManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -100,20 +107,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSaveProject: TextView
 
     private lateinit var youtubePlayerView: YouTubePlayerView
+    private lateinit var webViewYoutubeFallback: WebView
     private lateinit var tvYoutubeStatus: TextView
+    private lateinit var btnYoutubeMode: TextView
     private lateinit var btnReloadYoutube: TextView
     private var activeYouTubePlayer: YouTubePlayer? = null
     private var pendingVideoToPlay: String? = null
+    private var useWebFallbackMode: Boolean = false
     private lateinit var etYoutubeSearch: EditText
     private lateinit var btnPlayYoutube: Button
     private lateinit var rvKaraokeList: RecyclerView
     private lateinit var karaokeAdapter: KaraokeCatalogAdapter
 
     private val karaokeCatalog = mutableListOf(
+        KaraokeTrackItem("YouTube Embed Test Audio/Video", "Official Embed", "M7lc1UVf-VE", "TEST"),
         KaraokeTrackItem("Lofi Hip Hop Radio - Backing Beats", "Lofi Girl Live", "jfKfPfyJRdk", "LIVE"),
         KaraokeTrackItem("Synthwave Chill Radio - Vocal Jam", "Lofi Girl Synth", "4xDzrJKXOOY", "JAM"),
-        KaraokeTrackItem("Chillhop Instrumental Radio", "Chillhop Music", "7NOSDKb0HlU", "CHILL"),
-        KaraokeTrackItem("YouTube Embed Test Audio/Video", "Official Embed", "M7lc1UVf-VE", "TEST")
+        KaraokeTrackItem("Chillhop Instrumental Radio", "Chillhop Music", "7NOSDKb0HlU", "CHILL")
     )
 
     private var lockedInputDeviceId: Int = -1
@@ -303,6 +313,10 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         vuHandler.removeCallbacks(vuPollRunnable)
         abandonCoexistenceAudioFocus()
+        if (::webViewYoutubeFallback.isInitialized) {
+            webViewYoutubeFallback.stopLoading()
+            webViewYoutubeFallback.destroy()
+        }
         internalCapturer.stopCapture()
         AudioEngineBridge.nativeStop()
     }
@@ -361,7 +375,9 @@ class MainActivity : AppCompatActivity() {
         tvAuxDlyVal = findViewById(R.id.tvAuxDlyVal)
 
         youtubePlayerView = findViewById(R.id.youtubePlayerView)
+        webViewYoutubeFallback = findViewById(R.id.webViewYoutubeFallback)
         tvYoutubeStatus = findViewById(R.id.tvYoutubeStatus)
+        btnYoutubeMode = findViewById(R.id.btnYoutubeMode)
         btnReloadYoutube = findViewById(R.id.btnReloadYoutube)
         etYoutubeSearch = findViewById(R.id.etYoutubeSearch)
         btnPlayYoutube = findViewById(R.id.btnPlayYoutube)
@@ -600,6 +616,14 @@ class MainActivity : AppCompatActivity() {
         val seekRoom = dialogView.findViewById<SeekBar>(R.id.seekVerbRoom)
         val tvDamp = dialogView.findViewById<TextView>(R.id.tvEditDamping)
         val seekDamp = dialogView.findViewById<SeekBar>(R.id.seekVerbDamp)
+        val tvC1DelaySend = dialogView.findViewById<TextView>(R.id.tvEditC1DelaySend)
+        val seekC1DelaySend = dialogView.findViewById<SeekBar>(R.id.seekC1DelaySend)
+        val tvDelayTime = dialogView.findViewById<TextView>(R.id.tvEditDelayTime)
+        val seekDelayTime = dialogView.findViewById<SeekBar>(R.id.seekDelayTime)
+        val tvDelayFeedback = dialogView.findViewById<TextView>(R.id.tvEditDelayFeedback)
+        val seekDelayFeedback = dialogView.findViewById<SeekBar>(R.id.seekDelayFeedback)
+        val tvDelayDucking = dialogView.findViewById<TextView>(R.id.tvEditDelayDucking)
+        val seekDelayDucking = dialogView.findViewById<SeekBar>(R.id.seekDelayDucking)
         val btnClose = dialogView.findViewById<Button>(R.id.btnCloseReverbEdit)
 
         fun refreshLabelsAndNative() {
@@ -609,6 +633,11 @@ class MainActivity : AppCompatActivity() {
             val pdMs = projectState.reverbPreDelayMs.roundToInt().coerceIn(0, 80)
             val roomPct = (projectState.reverbRoomSize * 100f).roundToInt().coerceIn(20, 95)
             val dampPct = (projectState.reverbDamping * 100f).roundToInt().coerceIn(5, 85)
+
+            val c1DlyPct = (c1.delaySend * 100f).roundToInt().coerceIn(0, 100)
+            val dlyTimeMs = projectState.delayTimeMs.roundToInt().coerceIn(120, 650)
+            val dlyFbPct = (projectState.delayFeedback * 100f).roundToInt().coerceIn(0, 68)
+            val dlyDuckPct = (projectState.delayDucking * 100f).roundToInt().coerceIn(0, 85)
 
             seekC1Send.progress = c1Pct
             tvC1Send.text = "$c1Pct%"
@@ -628,6 +657,18 @@ class MainActivity : AppCompatActivity() {
             seekDamp.progress = (dampPct - 5).coerceIn(0, 80)
             tvDamp.text = "$dampPct%"
 
+            seekC1DelaySend.progress = c1DlyPct
+            tvC1DelaySend.text = "$c1DlyPct%"
+
+            seekDelayTime.progress = (dlyTimeMs - 120).coerceIn(0, 530)
+            tvDelayTime.text = "$dlyTimeMs ms"
+
+            seekDelayFeedback.progress = dlyFbPct
+            tvDelayFeedback.text = "$dlyFbPct%"
+
+            seekDelayDucking.progress = dlyDuckPct
+            tvDelayDucking.text = "$dlyDuckPct%"
+
             AudioEngineBridge.nativeSetChannelAuxSend(0, c1.reverbSend, c1.delaySend)
             AudioEngineBridge.nativeSetChannelAuxSend(1, c2.reverbSend, c2.delaySend)
             AudioEngineBridge.nativeSetReverbParams(
@@ -635,6 +676,11 @@ class MainActivity : AppCompatActivity() {
                 projectState.reverbDamping,
                 projectState.reverbPreDelayMs,
                 projectState.reverbStereoWidth
+            )
+            AudioEngineBridge.nativeSetDelayParams(
+                projectState.delayTimeMs,
+                projectState.delayFeedback,
+                projectState.delayDucking
             )
             btnCenterMicLock.isSelected = kotlin.math.abs(c1.pan) < 0.05f
         }
@@ -653,10 +699,14 @@ class MainActivity : AppCompatActivity() {
         btnCharCenterWide.setOnClickListener {
             c1.pan = 0f
             c1.reverbSend = 0.44f
+            c1.delaySend = 0.20f
             projectState.reverbPreDelayMs = 26f
             projectState.reverbStereoWidth = 1.72f
             projectState.reverbRoomSize = 0.72f
             projectState.reverbDamping = 0.36f
+            projectState.delayTimeMs = 310f
+            projectState.delayFeedback = 0.34f
+            projectState.delayDucking = 0.58f
             stripViewsList[0].knobPan.value = 0f
             stripViewsList[0].tvPanVal.text = "C"
             refreshLabelsAndNative()
@@ -665,10 +715,14 @@ class MainActivity : AppCompatActivity() {
         btnCharPlate.setOnClickListener {
             c1.pan = 0f
             c1.reverbSend = 0.36f
+            c1.delaySend = 0.16f
             projectState.reverbPreDelayMs = 18f
             projectState.reverbStereoWidth = 1.50f
             projectState.reverbRoomSize = 0.64f
             projectState.reverbDamping = 0.28f
+            projectState.delayTimeMs = 265f
+            projectState.delayFeedback = 0.28f
+            projectState.delayDucking = 0.62f
             stripViewsList[0].knobPan.value = 0f
             stripViewsList[0].tvPanVal.text = "C"
             refreshLabelsAndNative()
@@ -677,10 +731,14 @@ class MainActivity : AppCompatActivity() {
         btnCharHall.setOnClickListener {
             c1.pan = 0f
             c1.reverbSend = 0.50f
+            c1.delaySend = 0.24f
             projectState.reverbPreDelayMs = 36f
             projectState.reverbStereoWidth = 1.85f
             projectState.reverbRoomSize = 0.86f
             projectState.reverbDamping = 0.46f
+            projectState.delayTimeMs = 365f
+            projectState.delayFeedback = 0.38f
+            projectState.delayDucking = 0.60f
             stripViewsList[0].knobPan.value = 0f
             stripViewsList[0].tvPanVal.text = "C"
             refreshLabelsAndNative()
@@ -774,6 +832,63 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
+        seekC1DelaySend.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                c1.delaySend = p / 100f
+                tvC1DelaySend.text = "$p%"
+                AudioEngineBridge.nativeSetChannelAuxSend(0, c1.reverbSend, c1.delaySend)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        seekDelayTime.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val ms = p + 120
+                projectState.delayTimeMs = ms.toFloat()
+                tvDelayTime.text = "$ms ms"
+                AudioEngineBridge.nativeSetDelayParams(
+                    projectState.delayTimeMs,
+                    projectState.delayFeedback,
+                    projectState.delayDucking
+                )
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        seekDelayFeedback.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                projectState.delayFeedback = p / 100f
+                tvDelayFeedback.text = "$p%"
+                AudioEngineBridge.nativeSetDelayParams(
+                    projectState.delayTimeMs,
+                    projectState.delayFeedback,
+                    projectState.delayDucking
+                )
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        seekDelayDucking.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                projectState.delayDucking = p / 100f
+                tvDelayDucking.text = "$p%"
+                AudioEngineBridge.nativeSetDelayParams(
+                    projectState.delayTimeMs,
+                    projectState.delayFeedback,
+                    projectState.delayDucking
+                )
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
         btnClose.setOnClickListener { dialog.dismiss() }
         dialog.show()
     }
@@ -837,36 +952,112 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupYoutubeWebFallbackView() {
+        webViewYoutubeFallback.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            userAgentString =
+                "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webViewYoutubeFallback, true)
+        webViewYoutubeFallback.webChromeClient = WebChromeClient()
+        webViewYoutubeFallback.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString() ?: return false
+                return !url.startsWith("http://") && !url.startsWith("https://")
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (useWebFallbackMode) {
+                    tvYoutubeStatus.text = "WEB YT AKTIF • Putar langsung & tangkap ke C3"
+                    tvYoutubeStatus.setTextColor(0xFF81C784.toInt())
+                }
+            }
+        }
+    }
+
+    private fun configureInnerPlayerWebView(root: View) {
+        if (root is WebView) {
+            root.settings.mediaPlaybackRequiresUserGesture = false
+            root.settings.domStorageEnabled = true
+            CookieManager.getInstance().setAcceptThirdPartyCookies(root, true)
+            return
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                configureInnerPlayerWebView(root.getChildAt(i))
+            }
+        }
+    }
+
+    private fun setYoutubeWebMode(enableWeb: Boolean, videoId: String, reason: String? = null) {
+        useWebFallbackMode = enableWeb
+        if (enableWeb) {
+            activeYouTubePlayer?.pause()
+            youtubePlayerView.visibility = View.GONE
+            webViewYoutubeFallback.visibility = View.VISIBLE
+            btnYoutubeMode.text = "IFRAME"
+            btnYoutubeMode.setBackgroundResource(R.drawable.bg_pill_cyan)
+            btnYoutubeMode.setTextColor(0xFF4DD0E1.toInt())
+            requestCoexistenceAudioFocus()
+            val url = "https://m.youtube.com/watch?v=$videoId"
+            webViewYoutubeFallback.loadUrl(url)
+            tvYoutubeStatus.text = reason ?: "WEB YT: Memuat $videoId..."
+            tvYoutubeStatus.setTextColor(0xFFFFB74D.toInt())
+        } else {
+            webViewYoutubeFallback.stopLoading()
+            webViewYoutubeFallback.loadUrl("about:blank")
+            webViewYoutubeFallback.visibility = View.GONE
+            youtubePlayerView.visibility = View.VISIBLE
+            btnYoutubeMode.text = "WEB YT"
+            btnYoutubeMode.setBackgroundResource(R.drawable.bg_pill_amber)
+            btnYoutubeMode.setTextColor(0xFFFFB74D.toInt())
+            loadYouTubeVideo(videoId, "YouTube ($videoId)")
+        }
+    }
+
     private fun setupYouTubeSection() {
+        setupYoutubeWebFallbackView()
         lifecycle.addObserver(youtubePlayerView)
-        val options = IFramePlayerOptions.Builder()
+
+        val options = IFramePlayerOptions.Builder(this)
             .controls(1)
             .rel(0)
             .ivLoadPolicy(3)
             .ccLoadPolicy(0)
-            .origin("https://www.youtube.com")
             .build()
 
         youtubePlayerView.initialize(object : AbstractYouTubePlayerListener() {
             override fun onReady(youTubePlayer: YouTubePlayer) {
                 activeYouTubePlayer = youTubePlayer
+                configureInnerPlayerWebView(youtubePlayerView)
                 youTubePlayer.unMute()
                 youTubePlayer.setVolume(100)
                 val targetId = pendingVideoToPlay ?: projectState.currentVideoId
-                if (pendingVideoToPlay != null) {
-                    pendingVideoToPlay = null
-                    youTubePlayer.loadVideo(targetId, 0f)
-                } else {
-                    youTubePlayer.cueVideo(targetId, 0f)
+                if (!useWebFallbackMode) {
+                    if (pendingVideoToPlay != null) {
+                        pendingVideoToPlay = null
+                        youTubePlayer.loadVideo(targetId, 0f)
+                    } else {
+                        youTubePlayer.cueVideo(targetId, 0f)
+                    }
+                    tvYoutubeStatus.text = "YouTube Ready • ID: $targetId"
+                    tvYoutubeStatus.setTextColor(0xFF81C784.toInt())
                 }
-                tvYoutubeStatus.text = "YouTube Ready • ID: $targetId"
-                tvYoutubeStatus.setTextColor(0xFF81C784.toInt())
             }
 
             override fun onStateChange(
                 youTubePlayer: YouTubePlayer,
                 state: PlayerConstants.PlayerState
             ) {
+                if (useWebFallbackMode) return
                 when (state) {
                     PlayerConstants.PlayerState.PLAYING -> {
                         requestCoexistenceAudioFocus()
@@ -895,23 +1086,40 @@ class MainActivity : AppCompatActivity() {
                 youTubePlayer: YouTubePlayer,
                 error: PlayerConstants.PlayerError
             ) {
+                // Auto-switch to built-in m.youtube.com WebView player whenever embed is blocked (e.g. 152-4 / 153 / 150 / 101)
+                if (!useWebFallbackMode && (
+                        error == PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER ||
+                        error == PlayerConstants.PlayerError.REQUEST_MISSING_HTTP_REFERER ||
+                        error == PlayerConstants.PlayerError.UNKNOWN ||
+                        error == PlayerConstants.PlayerError.HTML_5_PLAYER
+                    )
+                ) {
+                    setYoutubeWebMode(
+                        enableWeb = true,
+                        videoId = projectState.currentVideoId,
+                        reason = "Embed diblokir -> Dialihkan ke Web YouTube Player"
+                    )
+                    return
+                }
                 val message = when (error) {
                     PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER ->
-                        "Video ini memblokir embed (101/150). Pilih video karaoke lain."
+                        "Video memblokir embed. Gunakan mode WEB YT."
+                    PlayerConstants.PlayerError.REQUEST_MISSING_HTTP_REFERER ->
+                        "Referer embed ditolak (153). Dialihkan ke WEB YT."
                     PlayerConstants.PlayerError.VIDEO_NOT_FOUND ->
                         "Video tidak ditemukan di YouTube."
                     PlayerConstants.PlayerError.INVALID_PARAMETER_IN_REQUEST ->
                         "URL atau Video ID YouTube tidak valid."
                     PlayerConstants.PlayerError.HTML_5_PLAYER ->
-                        "Gangguan player HTML5. Tekan RELOAD atau cek internet."
+                        "Gangguan player HTML5. Tekan WEB YT atau RELOAD."
                     PlayerConstants.PlayerError.UNKNOWN ->
-                        "Gagal memutar video (152/embed). Coba video lain atau tekan RELOAD."
+                        "Gagal embed (152). Gunakan mode WEB YT."
                 }
                 tvYoutubeStatus.text = "ERROR: $message"
                 tvYoutubeStatus.setTextColor(0xFFEF5350.toInt())
-                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
             }
-        }, options)
+        }, handleNetworkEvents = true, playerOptions = options)
 
         karaokeAdapter = KaraokeCatalogAdapter { track ->
             loadYouTubeVideo(track.videoId, track.title)
@@ -921,8 +1129,15 @@ class MainActivity : AppCompatActivity() {
         karaokeAdapter.submitList(karaokeCatalog, projectState.currentVideoId)
 
         btnPlayYoutube.setOnClickListener { handleYouTubeSearchOrUrl() }
+        btnYoutubeMode.setOnClickListener {
+            setYoutubeWebMode(!useWebFallbackMode, projectState.currentVideoId)
+        }
         btnReloadYoutube.setOnClickListener {
-            loadYouTubeVideo(projectState.currentVideoId, "Reload (${projectState.currentVideoId})")
+            if (useWebFallbackMode) {
+                webViewYoutubeFallback.loadUrl("https://m.youtube.com/watch?v=${projectState.currentVideoId}")
+            } else {
+                loadYouTubeVideo(projectState.currentVideoId, "Reload (${projectState.currentVideoId})")
+            }
         }
         etYoutubeSearch.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
@@ -966,13 +1181,17 @@ class MainActivity : AppCompatActivity() {
                     karaokeAdapter.submitList(karaokeCatalog, found.first().videoId)
                     loadYouTubeVideo(found.first().videoId, found.first().title)
                 } else {
-                    tvYoutubeStatus.text = "Tidak ada hasil. Tempel URL/ID YouTube 11 karakter."
-                    tvYoutubeStatus.setTextColor(0xFFEF5350.toInt())
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Pencarian gagal/offline. Tempel URL YouTube lalu PLAY.",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    // Fallback: open YouTube search directly in built-in Web YouTube Player
+                    val encoded = java.net.URLEncoder.encode(searchQuery, "UTF-8")
+                    useWebFallbackMode = true
+                    youtubePlayerView.visibility = View.GONE
+                    webViewYoutubeFallback.visibility = View.VISIBLE
+                    btnYoutubeMode.text = "IFRAME"
+                    btnYoutubeMode.setBackgroundResource(R.drawable.bg_pill_cyan)
+                    btnYoutubeMode.setTextColor(0xFF4DD0E1.toInt())
+                    webViewYoutubeFallback.loadUrl("https://m.youtube.com/results?search_query=$encoded")
+                    tvYoutubeStatus.text = "WEB YT: Pencarian \"$searchQuery\""
+                    tvYoutubeStatus.setTextColor(0xFF4DD0E1.toInt())
                 }
             }
         }
@@ -981,6 +1200,13 @@ class MainActivity : AppCompatActivity() {
     private fun loadYouTubeVideo(videoId: String, label: String) {
         projectState.currentVideoId = videoId
         requestCoexistenceAudioFocus()
+        if (useWebFallbackMode) {
+            webViewYoutubeFallback.loadUrl("https://m.youtube.com/watch?v=$videoId")
+            karaokeAdapter.submitList(karaokeCatalog, videoId)
+            tvYoutubeStatus.text = "WEB YT: $label"
+            tvYoutubeStatus.setTextColor(0xFF4DD0E1.toInt())
+            return
+        }
         val player = activeYouTubePlayer
         if (player == null) {
             pendingVideoToPlay = videoId

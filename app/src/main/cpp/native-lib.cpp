@@ -163,6 +163,13 @@ Java_com_rsp_live_AudioEngineBridge_nativeSetReverbParams(JNIEnv* /*env*/, jobje
 }
 
 JNIEXPORT void JNICALL
+Java_com_rsp_live_AudioEngineBridge_nativeSetDelayParams(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                         jfloat delayTimeMs, jfloat feedback,
+                                                         jfloat ducking) {
+    engine()->setDelayParams(delayTimeMs, feedback, ducking);
+}
+
+JNIEXPORT void JNICALL
 Java_com_rsp_live_AudioEngineBridge_nativeSetAecInputPreset(JNIEnv* /*env*/, jobject /*thiz*/,
                                                             jboolean enabled) {
     engine()->setAecInputPresetEnabled(enabled == JNI_TRUE);

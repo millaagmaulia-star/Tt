@@ -70,6 +70,7 @@ class BiquadFilter {
 public:
     enum class Type {
         HighPass,
+        LowPass,
         LowShelf,
         HighShelf,
         Peaking
@@ -92,6 +93,15 @@ public:
                 b0 = (1.0f + cosW0) * 0.5f;
                 b1 = -(1.0f + cosW0);
                 b2 = (1.0f + cosW0) * 0.5f;
+                a0 = 1.0f + alpha;
+                a1 = -2.0f * cosW0;
+                a2 = 1.0f - alpha;
+                break;
+            }
+            case Type::LowPass: {
+                b0 = (1.0f - cosW0) * 0.5f;
+                b1 = 1.0f - cosW0;
+                b2 = (1.0f - cosW0) * 0.5f;
                 a0 = 1.0f + alpha;
                 a1 = -2.0f * cosW0;
                 a2 = 1.0f - alpha;

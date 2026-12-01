@@ -154,7 +154,7 @@
             android:orientation="vertical"
             android:padding="5dp">
 
-            <!-- Integrated YouTube Lyrics Video Player -->
+            <!-- Integrated YouTube Lyrics Video Player (IFrame + Automatic In-App Web Fallback) -->
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
@@ -166,9 +166,15 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     app:enableAutomaticInitialization="false" />
+
+                <WebView
+                    android:id="@+id/webViewYoutubeFallback"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
             </FrameLayout>
 
-            <!-- YouTube Playback Status Banner + Open in YT fallback -->
+            <!-- YouTube Playback Status Banner + Mode Switch + Reload -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -186,6 +192,19 @@
                     android:text="YouTube Ready • Ketik judul lagu / URL lalu PLAY"
                     android:textColor="@color/studio_text_secondary"
                     android:textSize="8.5sp" />
+
+                <TextView
+                    android:id="@+id/btnYoutubeMode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="18dp"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/bg_pill_amber"
+                    android:gravity="center"
+                    android:paddingHorizontal="6dp"
+                    android:text="WEB YT"
+                    android:textColor="@color/studio_orange"
+                    android:textSize="7.5sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/btnReloadYoutube"
@@ -345,9 +364,10 @@
                             android:background="@drawable/bg_sample_pad"
                             android:gravity="center"
                             android:maxLines="2"
+                            android:paddingHorizontal="2dp"
                             android:text="@string/pad_applause"
                             android:textColor="@color/studio_cyan"
-                            android:textSize="7.5sp"
+                            android:textSize="6.8sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -472,16 +492,16 @@
                     android:textSize="7.5sp"
                     android:textStyle="bold" />
 
-                <!-- Pro Reverb Editor Toggle (Center Mic + Wide L/R Tail) -->
+                <!-- Pro Reverb & Echo Editor Toggle (Center Mic + Wide L/R Tail) -->
                 <TextView
                     android:id="@+id/btnEditReverb"
                     android:layout_width="match_parent"
                     android:layout_height="19dp"
                     android:layout_marginTop="3dp"
                     android:background="@drawable/bg_pill_cyan"
-                    android:contentDescription="Edit Reverb Center Mic dan Stereo Wide L/R"
+                    android:contentDescription="Edit Reverb Center Mic, Stereo Wide L/R dan Echo"
                     android:gravity="center"
-                    android:text="EDIT REVERB"
+                    android:text="REVERB / ECHO"
                     android:textColor="@color/studio_cyan"
                     android:textSize="7.5sp"
                     android:textStyle="bold" />

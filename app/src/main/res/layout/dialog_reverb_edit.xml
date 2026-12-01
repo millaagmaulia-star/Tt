@@ -280,6 +280,145 @@
             android:progressTint="@color/studio_green"
             android:thumbTint="@color/studio_green" />
 
+        <!-- Clean Studio Echo / Delay Section -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginVertical="8dp"
+            android:background="@color/studio_border" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="STUDIO VOCAL ECHO / PING-PONG DELAY"
+            android:textColor="@color/studio_orange"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <!-- C1 Mic Echo Send -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="C1 Mic Echo / Delay Send"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvEditC1DelaySend"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="18%"
+                android:textColor="@color/studio_orange"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seekC1DelaySend"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100"
+            android:progressTint="@color/studio_orange"
+            android:thumbTint="@color/studio_orange" />
+
+        <!-- Echo Time (ms) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Echo Time (Tempo Pantulan L/R)"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvEditDelayTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="310 ms"
+                android:textColor="@color/studio_orange"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seekDelayTime"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="530"
+            android:progressTint="@color/studio_orange"
+            android:thumbTint="@color/studio_orange" />
+
+        <!-- Echo Feedback (%) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Echo Repeat / Feedback"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvEditDelayFeedback"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="34%"
+                android:textColor="@color/studio_orange"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seekDelayFeedback"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="68"
+            android:progressTint="@color/studio_orange"
+            android:thumbTint="@color/studio_orange" />
+
+        <!-- Vocal Ducking (%) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Vocal Ducking (Echo Bersih Saat Nyanyi)"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvEditDelayDucking"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="55%"
+                android:textColor="@color/studio_green"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seekDelayDucking"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="85"
+            android:progressTint="@color/studio_green"
+            android:thumbTint="@color/studio_green" />
+
         <Button
             android:id="@+id/btnCloseReverbEdit"
             android:layout_width="match_parent"

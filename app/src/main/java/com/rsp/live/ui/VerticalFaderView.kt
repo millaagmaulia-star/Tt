@@ -124,28 +124,32 @@ class VerticalFaderView @JvmOverloads constructor(
         if (w <= 0f || h <= 0f) return
 
         val density = resources.displayMetrics.density
-        val capHeight = 22f * density
-        val capWidth = (w * 0.54f).coerceAtLeast(24f * density)
+        val isCompactHeight = h < 130f * density
+        val capHeight = if (isCompactHeight) 17f * density else 22f * density
+        val capWidth = (w * 0.44f).coerceIn(20f * density, 30f * density)
         val topPad = capHeight * 0.58f
         val bottomPad = capHeight * 0.58f
         val trackHeight = (h - topPad - bottomPad).coerceAtLeast(10f)
-        val trackCenterX = w * 0.64f
-        val slotWidth = 4.5f * density
+        val trackCenterX = w * 0.68f
+        val slotWidth = 4.2f * density
 
         // Recessed hardware fader track bay
         tempRect.set(
-            trackCenterX - capWidth * 0.42f,
+            trackCenterX - capWidth * 0.44f,
             topPad - 4f * density,
-            trackCenterX + capWidth * 0.42f,
+            trackCenterX + capWidth * 0.44f,
             topPad + trackHeight + 4f * density
         )
         canvas.drawRoundRect(tempRect, 4f * density, 4f * density, wellPaint)
         canvas.drawRoundRect(tempRect, 4f * density, 4f * density, slotBevelPaint)
 
-        // Silk-screened dB Scale Ticks & Labels on left
-        val tickLeft = trackCenterX - capWidth * 0.52f
-        val tickRight = trackCenterX - slotWidth * 1.1f
+        // Silk-screened dB Scale Ticks & Labels cleanly separated on left
+        val tickLeft = trackCenterX - capWidth * 0.62f
+        val tickRight = trackCenterX - capWidth * 0.48f
+        labelPaint.textSize = if (isCompactHeight) 6.5f * density else 7.8f * density
+        unityLabelPaint.textSize = if (isCompactHeight) 7f * density else 8.2f * density
         for (db in scaleMarks) {
+            if (isCompactHeight && (db == -6f || db == -18f)) continue
             val norm = (db - minDb) / (maxDb - minDb)
             val y = topPad + (1f - norm) * trackHeight
             val isUnity = (db == 0f)
@@ -158,7 +162,7 @@ class VerticalFaderView @JvmOverloads constructor(
             canvas.drawText(
                 txt,
                 tickLeft - 2f * density,
-                y + 3f * density,
+                y + 2.5f * density,
                 if (isUnity) unityLabelPaint else labelPaint
             )
         }

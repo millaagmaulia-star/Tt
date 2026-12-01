@@ -67,6 +67,11 @@ object AudioEngineBridge {
         preDelayMs: Float,
         stereoWidth: Float
     )
+    external fun nativeSetDelayParams(
+        delayTimeMs: Float,
+        feedback: Float,
+        ducking: Float
+    )
     external fun nativeSetAecInputPreset(enabled: Boolean)
     external fun nativeTriggerSamplePad(padIndex: Int)
 

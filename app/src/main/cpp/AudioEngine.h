@@ -85,6 +85,9 @@ public:
         mReverb.setPreDelayMs(preDelayMs);
         mReverb.setStereoWidth(stereoWidth);
     }
+    void setDelayParams(float delayTimeMs, float feedback, float ducking) noexcept {
+        mDelay.setParams(delayTimeMs, feedback, ducking);
+    }
     void setAecInputPresetEnabled(bool enabled);
     bool isAecInputPresetEnabled() const noexcept {
         return mUseAecInputPreset.load(std::memory_order_relaxed);
