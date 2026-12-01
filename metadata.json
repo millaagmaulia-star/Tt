@@ -1,0 +1,6 @@
+{
+  "name": "rsp/live",
+  "description": "Digital Audio Mixer & Live Karaoke powered by Google Oboe C++ DSP engine and YouTube Player",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
