@@ -86,7 +86,7 @@ dependencies {
 
   // Ultra-low latency C++ audio engine (Prefab)
   implementation(libs.oboe)
-  implementation(libs.android.youtube.player)
+  // implementation(libs.android.youtube.player)
 
   // Minimal Compose runtime for existing template theme files
   implementation(platform(libs.androidx.compose.bom))

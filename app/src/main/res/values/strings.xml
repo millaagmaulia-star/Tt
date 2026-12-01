@@ -4,6 +4,7 @@
     <string name="btn_float_mode">FLOAT</string>
     <string name="btn_save_project">SAVE</string>
     <string name="hint_search_youtube">Cari lagu karaoke...</string>
+    <string name="btn_track_list">Daftar Lagu</string>
     <string name="label_vocal_fx_pads">TC VOCAL FX PADS</string>
     <string name="label_master_bus">MASTER</string>
     <string name="label_soft_limiter">LIMITER</string>

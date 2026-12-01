@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -20,10 +21,14 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -32,6 +37,7 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.Spinner
@@ -44,16 +50,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.example.R
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
 import com.rsp.live.ui.EqCurveView
 import com.rsp.live.ui.RotaryKnobView
 import com.rsp.live.ui.VerticalFaderView
 import com.rsp.live.ui.VuMeterView
+import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -92,13 +96,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSaveProject: TextView
 
     // YouTube + Transport Views
-    private lateinit var youtubePlayerView: YouTubePlayerView
-    private lateinit var webViewYoutubeFallback: WebView
+    private lateinit var webViewYoutube: WebView
     private lateinit var tvYoutubeStatus: TextView
     private lateinit var btnYoutubeMode: TextView
     private lateinit var btnReloadYoutube: TextView
     private lateinit var etYoutubeSearch: EditText
     private lateinit var btnPlayYoutube: TextView
+    private lateinit var btnTrackList: TextView
     private lateinit var btnYtShuffle: TextView
     private lateinit var btnYtPrev: TextView
     private lateinit var btnYtPlayPause: TextView
@@ -128,18 +132,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvAuxRevVal: TextView
 
     // Playback & YouTube state
-    private var activeYouTubePlayer: YouTubePlayer? = null
-    private var youtubePlayerInitialized = false
-    private var useWebViewFallback = false
+    private var iframePlayerReady = false
+    private var pendingIframeVideoId: String? = null
+    private var useWebViewMode = false
     private var isYoutubePlaying = false
     private var isShuffleEnabled = false
     private var isRepeatEnabled = false
+    private var activeSearchDialog: AlertDialog? = null
+    private val blockedEmbedIds = HashSet<String>()
+    private var consecutiveAutoSkipCount = 0
 
-    private val karaokePlaylist = mutableListOf(
-        KaraokeTrackItem("Acoustic Karaoke Backing Track", "Starter Track", "M7lc1UVf-VE", "YT"),
-        KaraokeTrackItem("Pop Ballad Karaoke Instrumental", "Karaoke Mix", "5qap5aO4i9A", "YT"),
-        KaraokeTrackItem("Live Band Backing Track C Major", "Studio Backing", "jfKfPfyJRdk", "YT")
-    )
+    private val karaokePlaylist = YouTubeSearchHelper.defaultKaraokeTracks().toMutableList()
+    private val lastSearchResults = YouTubeSearchHelper.defaultKaraokeTracks().toMutableList()
+    private var lastSearchQuery = ""
     private var currentPlaylistIdx = 0
 
     private var ignorePresetCallback = true
@@ -247,18 +252,14 @@ class MainActivity : AppCompatActivity() {
     ) { result ->
         if (result.resultCode == RESULT_OK && result.data != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                val projection = mgr.getMediaProjection(result.resultCode, result.data!!)
                 val sr = AudioEngineBridge.nativeGetSampleRate().takeIf { it > 0 } ?: 48000
-                val started = if (projection != null) {
-                    internalCapturer.startCapture(projection, sr)
-                } else {
-                    false
-                }
-                if (!started) {
-                    MediaProjectionService.stop(this)
-                    updateCaptureButtonUi(false)
-                }
+                MediaProjectionService.startCapture(
+                    context = this,
+                    resultCode = result.resultCode,
+                    data = result.data!!,
+                    sampleRate = sr
+                )
+                updateCaptureButtonUi(true)
             }
         } else {
             MediaProjectionService.stop(this)
@@ -358,8 +359,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         audioManager.mode = AudioManager.MODE_NORMAL
         requestCoexistenceAudioFocus()
-        if (::webViewYoutubeFallback.isInitialized) {
-            webViewYoutubeFallback.onResume()
+        if (::webViewYoutube.isInitialized) {
+            webViewYoutube.onResume()
         }
         syncUiFromState()
         updateCaptureButtonUi(internalCapturer.isRunning())
@@ -370,8 +371,8 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         vuHandler.removeCallbacks(vuPollRunnable)
-        if (::webViewYoutubeFallback.isInitialized) {
-            webViewYoutubeFallback.onPause()
+        if (::webViewYoutube.isInitialized) {
+            webViewYoutube.onPause()
         }
     }
 
@@ -396,19 +397,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun releaseYouTubeViews() {
-        activeYouTubePlayer = null
-        youtubePlayerInitialized = false
-        if (::youtubePlayerView.isInitialized) {
+        activeSearchDialog?.dismiss()
+        activeSearchDialog = null
+        iframePlayerReady = false
+        pendingIframeVideoId = null
+        if (::webViewYoutube.isInitialized) {
             try {
-                lifecycle.removeObserver(youtubePlayerView)
-                youtubePlayerView.release()
-            } catch (_: Throwable) {
-            }
-        }
-        if (::webViewYoutubeFallback.isInitialized) {
-            try {
-                webViewYoutubeFallback.stopLoading()
-                webViewYoutubeFallback.destroy()
+                webViewYoutube.removeJavascriptInterface("AndroidYtBridge")
+                webViewYoutube.stopLoading()
+                webViewYoutube.destroy()
             } catch (_: Throwable) {
             }
         }
@@ -456,13 +453,13 @@ class MainActivity : AppCompatActivity() {
         spinnerPreset = findViewById(R.id.spinnerPreset)
         btnSaveProject = findViewById(R.id.btnSaveProject)
 
-        youtubePlayerView = findViewById(R.id.youtubePlayerView)
-        webViewYoutubeFallback = findViewById(R.id.webViewYoutubeFallback)
+        webViewYoutube = findViewById(R.id.webViewYoutube)
         tvYoutubeStatus = findViewById(R.id.tvYoutubeStatus)
         btnYoutubeMode = findViewById(R.id.btnYoutubeMode)
         btnReloadYoutube = findViewById(R.id.btnReloadYoutube)
         etYoutubeSearch = findViewById(R.id.etYoutubeSearch)
         btnPlayYoutube = findViewById(R.id.btnPlayYoutube)
+        btnTrackList = findViewById(R.id.btnTrackList)
         btnYtShuffle = findViewById(R.id.btnYtShuffle)
         btnYtPrev = findViewById(R.id.btnYtPrev)
         btnYtPlayPause = findViewById(R.id.btnYtPlayPause)
@@ -507,114 +504,101 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private inner class AndroidYtBridge {
+        @JavascriptInterface
+        fun onPlayerReady() {
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                iframePlayerReady = true
+                tvYoutubeStatus.text = "EMBED OK"
+                val pending = pendingIframeVideoId
+                if (!pending.isNullOrBlank() && !useWebViewMode) {
+                    pendingIframeVideoId = null
+                    val safeId = JSONObject.quote(pending)
+                    webViewYoutube.evaluateJavascript("window.rspLoadVideo($safeId);", null)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun onPlayerStateChange(state: Int) {
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                when (state) {
+                    1 -> { // PLAYING
+                        isYoutubePlaying = true
+                        consecutiveAutoSkipCount = 0
+                        btnYtPlayPause.text = "⏸"
+                        tvYoutubeStatus.text = "PLAYING"
+                    }
+                    2 -> { // PAUSED
+                        isYoutubePlaying = false
+                        btnYtPlayPause.text = "▶"
+                        tvYoutubeStatus.text = "PAUSED"
+                    }
+                    3 -> { // BUFFERING
+                        tvYoutubeStatus.text = "BUFFER"
+                    }
+                    0 -> { // ENDED
+                        isYoutubePlaying = false
+                        btnYtPlayPause.text = "▶"
+                        if (isRepeatEnabled) {
+                            loadAndPlayVideo(projectState.currentVideoId, tvCurrentTrackTitle.text.toString())
+                        } else {
+                            playNextTrack()
+                        }
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun onPlayerError(errorCode: Int) {
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                handleYoutubeEmbedError(errorCode)
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupYouTubeAndTransport() {
-        val cookieMgr = CookieManager.getInstance()
-        cookieMgr.setAcceptCookie(true)
-        cookieMgr.setAcceptThirdPartyCookies(webViewYoutubeFallback, true)
-
-        webViewYoutubeFallback.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            mediaPlaybackRequiresUserGesture = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            userAgentString =
-                "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
-        }
-        webViewYoutubeFallback.webChromeClient = WebChromeClient()
-        webViewYoutubeFallback.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val url = request?.url?.toString() ?: return false
-                return !(url.startsWith("http://") || url.startsWith("https://"))
-            }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                if (useWebViewFallback) {
-                    tvYoutubeStatus.text = "WEB YT"
-                    view?.evaluateJavascript(
-                        "setTimeout(function(){var v=document.querySelector('video');if(v){v.muted=false;v.play();}},600);",
-                        null
-                    )
-                }
-            }
-        }
-
-        lifecycle.addObserver(youtubePlayerView)
-        val iframeOptions = IFramePlayerOptions.Builder(applicationContext)
-            .controls(1)
-            .rel(0)
-            .ivLoadPolicy(3)
-            .build()
-
-        if (!youtubePlayerInitialized) {
-            youtubePlayerInitialized = true
-            youtubePlayerView.initialize(object : AbstractYouTubePlayerListener() {
-                override fun onReady(youTubePlayer: YouTubePlayer) {
-                    activeYouTubePlayer = youTubePlayer
-                    tvYoutubeStatus.text = "EMBED OK"
-                    if (!useWebViewFallback) {
-                        youTubePlayer.cueVideo(projectState.currentVideoId, 0f)
-                    }
-                }
-
-                override fun onStateChange(
-                    youTubePlayer: YouTubePlayer,
-                    state: PlayerConstants.PlayerState
-                ) {
-                    when (state) {
-                        PlayerConstants.PlayerState.PLAYING -> {
-                            isYoutubePlaying = true
-                            btnYtPlayPause.text = "⏸"
-                            tvYoutubeStatus.text = "PLAYING"
-                        }
-                        PlayerConstants.PlayerState.PAUSED -> {
-                            isYoutubePlaying = false
-                            btnYtPlayPause.text = "▶"
-                            tvYoutubeStatus.text = "PAUSED"
-                        }
-                        PlayerConstants.PlayerState.ENDED -> {
-                            isYoutubePlaying = false
-                            btnYtPlayPause.text = "▶"
-                            if (isRepeatEnabled) {
-                                loadAndPlayVideo(projectState.currentVideoId, tvCurrentTrackTitle.text.toString())
-                            } else {
-                                playNextTrack()
-                            }
-                        }
-                        else -> Unit
-                    }
-                }
-
-                override fun onError(
-                    youTubePlayer: YouTubePlayer,
-                    error: PlayerConstants.PlayerError
-                ) {
-                    // Auto-fallback to mobile YouTube WebView on embed restriction (152-4 / 153 / etc.)
-                    switchToWebFallback(projectState.currentVideoId)
-                }
-            }, iframeOptions)
-        }
+        configureYoutubeWebView(
+            target = webViewYoutube,
+            forceSoftwareLayer = false
+        )
+        loadIframePlayer(projectState.currentVideoId, autoplay = false)
 
         btnYoutubeMode.setOnClickListener {
-            useWebViewFallback = !useWebViewFallback
-            if (useWebViewFallback) {
-                switchToWebFallback(projectState.currentVideoId)
+            useWebViewMode = !useWebViewMode
+            if (useWebViewMode) {
+                switchToWebMode(projectState.currentVideoId)
             } else {
-                youtubePlayerView.visibility = View.VISIBLE
-                webViewYoutubeFallback.visibility = View.GONE
-                webViewYoutubeFallback.loadUrl("about:blank")
                 btnYoutubeMode.text = "WEB"
                 tvYoutubeStatus.text = "EMBED"
-                activeYouTubePlayer?.loadVideo(projectState.currentVideoId, 0f)
+                loadIframePlayer(projectState.currentVideoId, autoplay = true)
             }
         }
 
         btnReloadYoutube.setOnClickListener {
-            loadAndPlayVideo(projectState.currentVideoId, tvCurrentTrackTitle.text.toString())
+            if (useWebViewMode) {
+                switchToWebMode(projectState.currentVideoId)
+            } else {
+                loadIframePlayer(projectState.currentVideoId, autoplay = true)
+            }
         }
 
         btnPlayYoutube.setOnClickListener { handleYoutubeSearchOrUrl() }
+        btnTrackList.setOnClickListener {
+            val tracksToShow = if (lastSearchResults.isNotEmpty()) lastSearchResults else karaokePlaylist
+            val title = if (lastSearchQuery.isNotBlank()) {
+                "Daftar Lagu: \"$lastSearchQuery\""
+            } else {
+                "Daftar Lagu Karaoke"
+            }
+            showSearchResultsModal(title = title, initialTracks = tracksToShow, loading = false)
+        }
+
         etYoutubeSearch.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
                 handleYoutubeSearchOrUrl()
@@ -657,14 +641,266 @@ class MainActivity : AppCompatActivity() {
         updateTransportButtonsUi()
     }
 
-    private fun switchToWebFallback(videoId: String) {
-        useWebViewFallback = true
-        youtubePlayerView.visibility = View.GONE
-        webViewYoutubeFallback.visibility = View.VISIBLE
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configureYoutubeWebView(target: WebView, forceSoftwareLayer: Boolean) {
+        target.setBackgroundColor(Color.BLACK)
+        if (forceSoftwareLayer) {
+            target.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                target.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            }
+        }
+
+        val cookieMgr = CookieManager.getInstance()
+        cookieMgr.setAcceptCookie(true)
+        cookieMgr.setAcceptThirdPartyCookies(target, true)
+
+        val defaultUa = runCatching { WebSettings.getDefaultUserAgent(this) }.getOrNull().orEmpty()
+        val strippedUa = defaultUa
+            .replace("; wv", "", ignoreCase = true)
+            .replace(" wv)", ")", ignoreCase = true)
+            .trim()
+        val mobileChromeUa = if (strippedUa.contains("Chrome/")) {
+            strippedUa
+        } else {
+            YouTubeSearchHelper.CHROME_MOBILE_UA
+        }
+
+        target.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            userAgentString = mobileChromeUa
+        }
+        target.removeJavascriptInterface("AndroidYtBridge")
+        target.addJavascriptInterface(AndroidYtBridge(), "AndroidYtBridge")
+        target.webChromeClient = WebChromeClient()
+        target.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString() ?: return false
+                return !(url.startsWith("http://") || url.startsWith("https://"))
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (useWebViewMode) {
+                    tvYoutubeStatus.text = "WEB YT"
+                    view?.evaluateJavascript(
+                        "setTimeout(function(){var v=document.querySelector('video');if(v){v.muted=false;v.play();}},650);",
+                        null
+                    )
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true && !isFinishing && !isDestroyed) {
+                    tvYoutubeStatus.text = "NET ERR"
+                }
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean {
+                recoverCrashedWebView(view)
+                return true
+            }
+        }
+    }
+
+    private fun recoverCrashedWebView(crashedView: WebView?) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            val parentGroup = (crashedView?.parent ?: webViewYoutube.parent) as? ViewGroup
+            iframePlayerReady = false
+            pendingIframeVideoId = null
+            try {
+                crashedView?.removeJavascriptInterface("AndroidYtBridge")
+                crashedView?.stopLoading()
+                parentGroup?.removeView(crashedView)
+                crashedView?.destroy()
+            } catch (_: Throwable) {
+            }
+
+            if (parentGroup != null) {
+                val freshWebView = WebView(this).apply {
+                    id = R.id.webViewYoutube
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+                parentGroup.addView(freshWebView, 0)
+                webViewYoutube = freshWebView
+                configureYoutubeWebView(target = freshWebView, forceSoftwareLayer = true)
+                if (useWebViewMode) {
+                    switchToWebMode(projectState.currentVideoId)
+                } else {
+                    loadIframePlayer(projectState.currentVideoId, autoplay = isYoutubePlaying)
+                }
+            }
+        }
+    }
+
+    private fun buildYoutubeIframeHtml(videoId: String, autoplay: Boolean): String {
+        val safeVideoId = JSONObject.quote(videoId)
+        val autoVal = if (autoplay) 1 else 0
+        return """
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+              <style>
+                html, body {
+                  margin: 0;
+                  padding: 0;
+                  width: 100%;
+                  height: 100%;
+                  background-color: #000000;
+                  overflow: hidden;
+                }
+                #player {
+                  width: 100%;
+                  height: 100%;
+                }
+              </style>
+            </head>
+            <body>
+              <div id="player"></div>
+              <script src="https://www.youtube.com/iframe_api"></script>
+              <script>
+                var player = null;
+                var pendingId = $safeVideoId;
+                var shouldAutoplay = $autoVal;
+
+                function onYouTubeIframeAPIReady() {
+                  player = new YT.Player('player', {
+                    width: '100%',
+                    height: '100%',
+                    videoId: pendingId,
+                    host: 'https://www.youtube.com',
+                    playerVars: {
+                      origin: 'https://youtube.com',
+                      playsinline: 1,
+                      enablejsapi: 1,
+                      autoplay: shouldAutoplay,
+                      rel: 0,
+                      modestbranding: 1,
+                      fs: 0,
+                      controls: 1
+                    },
+                    events: {
+                      onReady: function(event) {
+                        if (window.AndroidYtBridge) {
+                          window.AndroidYtBridge.onPlayerReady();
+                        }
+                        if (shouldAutoplay === 1 && event && event.target) {
+                          event.target.playVideo();
+                        }
+                      },
+                      onStateChange: function(event) {
+                        if (window.AndroidYtBridge && event) {
+                          window.AndroidYtBridge.onPlayerStateChange(event.data);
+                        }
+                      },
+                      onError: function(event) {
+                        if (window.AndroidYtBridge && event) {
+                          window.AndroidYtBridge.onPlayerError(event.data);
+                        }
+                      }
+                    }
+                  });
+                }
+
+                window.rspLoadVideo = function(vid) {
+                  pendingId = vid;
+                  shouldAutoplay = 1;
+                  if (player && typeof player.loadVideoById === 'function') {
+                    player.loadVideoById({ videoId: vid, startSeconds: 0 });
+                  }
+                };
+
+                window.rspPlay = function() {
+                  if (player && typeof player.playVideo === 'function') {
+                    player.playVideo();
+                  }
+                };
+
+                window.rspPause = function() {
+                  if (player && typeof player.pauseVideo === 'function') {
+                    player.pauseVideo();
+                  }
+                };
+              </script>
+            </body>
+            </html>
+        """.trimIndent()
+    }
+
+    private fun loadIframePlayer(videoId: String, autoplay: Boolean) {
+        useWebViewMode = false
+        iframePlayerReady = false
+        pendingIframeVideoId = if (autoplay) videoId else null
+        btnYoutubeMode.text = "WEB"
+        tvYoutubeStatus.text = "YT LOAD"
+        val html = buildYoutubeIframeHtml(videoId, autoplay)
+        webViewYoutube.loadDataWithBaseURL(
+            "https://youtube.com",
+            html,
+            "text/html",
+            "UTF-8",
+            null
+        )
+    }
+
+    private fun handleYoutubeEmbedError(errorCode: Int) {
+        val currentId = projectState.currentVideoId
+        blockedEmbedIds.add(currentId)
+
+        val isEmbedRestriction = errorCode == 101 || errorCode == 150 ||
+            errorCode == 152 || errorCode == 153 || errorCode == 5 || errorCode == 2
+
+        if (isEmbedRestriction && consecutiveAutoSkipCount < 6) {
+            val nextCandidate = (lastSearchResults + karaokePlaylist)
+                .firstOrNull { it.videoId.isNotBlank() && it.videoId !in blockedEmbedIds }
+
+            if (nextCandidate != null) {
+                consecutiveAutoSkipCount++
+                Toast.makeText(
+                    this,
+                    "Video dibatasi embed ($errorCode), memutar alternatif: ${nextCandidate.title}",
+                    Toast.LENGTH_SHORT
+                ).show()
+                addTrackAndPlay(nextCandidate, resetSkipCounter = false)
+                return
+            }
+        }
+
+        // All embed candidates failed -> seamless web player fallback
+        Toast.makeText(
+            this,
+            "Beralih ke pemutar Web YouTube agar video dapat diputar",
+            Toast.LENGTH_SHORT
+        ).show()
+        switchToWebMode(currentId)
+    }
+
+    private fun switchToWebMode(videoId: String) {
+        useWebViewMode = true
+        iframePlayerReady = false
         btnYoutubeMode.text = "EMBED"
         tvYoutubeStatus.text = "WEB YT"
-        activeYouTubePlayer?.pause()
-        webViewYoutubeFallback.loadUrl("https://m.youtube.com/watch?v=$videoId")
+        webViewYoutube.loadUrl("https://m.youtube.com/watch?v=$videoId")
         isYoutubePlaying = true
         btnYtPlayPause.text = "⏸"
     }
@@ -675,39 +911,31 @@ class MainActivity : AppCompatActivity() {
         isYoutubePlaying = true
         btnYtPlayPause.text = "⏸"
 
-        if (useWebViewFallback) {
-            webViewYoutubeFallback.loadUrl("https://m.youtube.com/watch?v=$videoId")
+        if (useWebViewMode) {
+            webViewYoutube.loadUrl("https://m.youtube.com/watch?v=$videoId")
+        } else if (iframePlayerReady) {
+            val safeId = JSONObject.quote(videoId)
+            webViewYoutube.evaluateJavascript("window.rspLoadVideo($safeId);", null)
         } else {
-            val player = activeYouTubePlayer
-            if (player != null) {
-                player.loadVideo(videoId, 0f)
-            } else {
-                switchToWebFallback(videoId)
-            }
+            loadIframePlayer(videoId, autoplay = true)
         }
     }
 
     private fun togglePlayPauseYoutube() {
-        if (useWebViewFallback) {
+        if (useWebViewMode) {
             isYoutubePlaying = !isYoutubePlaying
             val js = if (isYoutubePlaying) {
                 "var v=document.querySelector('video');if(v){v.play();}"
             } else {
                 "var v=document.querySelector('video');if(v){v.pause();}"
             }
-            webViewYoutubeFallback.evaluateJavascript(js, null)
+            webViewYoutube.evaluateJavascript(js, null)
             btnYtPlayPause.text = if (isYoutubePlaying) "⏸" else "▶"
+        } else if (iframePlayerReady) {
+            val js = if (isYoutubePlaying) "window.rspPause();" else "window.rspPlay();"
+            webViewYoutube.evaluateJavascript(js, null)
         } else {
-            val player = activeYouTubePlayer
-            if (player != null) {
-                if (isYoutubePlaying) {
-                    player.pause()
-                } else {
-                    player.play()
-                }
-            } else {
-                loadAndPlayVideo(projectState.currentVideoId, tvCurrentTrackTitle.text.toString())
-            }
+            loadAndPlayVideo(projectState.currentVideoId, tvCurrentTrackTitle.text.toString())
         }
     }
 
@@ -742,57 +970,173 @@ class MainActivity : AppCompatActivity() {
         val raw = etYoutubeSearch.text?.toString()?.trim().orEmpty()
         hideKeyboard()
         if (raw.isEmpty()) {
-            showPlaylistDialog()
+            val tracks = if (lastSearchResults.isNotEmpty()) lastSearchResults else karaokePlaylist
+            showSearchResultsModal("Daftar Lagu Karaoke", tracks, loading = false)
             return
         }
 
         val extractedId = extractYoutubeId(raw)
         if (extractedId != null) {
-            val item = KaraokeTrackItem("YouTube ($extractedId)", "Direct URL/ID", extractedId, "YT")
+            val item = KaraokeTrackItem("YouTube ($extractedId)", "Direct URL/ID", extractedId)
             addTrackAndPlay(item)
             return
         }
 
-        Toast.makeText(this, "Mencari karaoke \"$raw\"...", Toast.LENGTH_SHORT).show()
+        lastSearchQuery = raw
+        val modalController = showSearchResultsModal(
+            title = "Hasil Pencarian: \"$raw\"",
+            initialTracks = emptyList(),
+            loading = true
+        )
+
         searchExecutor.execute {
-            val results = YouTubeSearchHelper.searchTracks("$raw karaoke", 10)
+            val results = YouTubeSearchHelper.searchTracks("$raw karaoke", 14)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                if (results.isEmpty()) {
-                    Toast.makeText(
-                        this,
-                        "Pencarian offline / tidak ditemukan. Menampilkan daftar cepat.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    showPlaylistDialog()
-                } else {
-                    val titles = results.map { it.title }.toTypedArray()
-                    AlertDialog.Builder(this)
-                        .setTitle("Hasil Pencarian YouTube Karaoke")
-                        .setItems(titles) { _, which ->
-                            addTrackAndPlay(results[which])
-                        }
-                        .setNegativeButton("Tutup", null)
-                        .show()
+                if (results.isNotEmpty()) {
+                    lastSearchResults.clear()
+                    lastSearchResults.addAll(results)
+                }
+                modalController.updateResults(results)
+            }
+        }
+    }
+
+    private class SearchModalController(
+        private val dialog: AlertDialog,
+        private val loadingView: View,
+        private val emptyView: TextView,
+        private val recyclerView: RecyclerView,
+        private val adapter: SearchResultAdapter
+    ) {
+        fun updateResults(results: List<KaraokeTrackItem>) {
+            if (!dialog.isShowing) return
+            loadingView.visibility = View.GONE
+            if (results.isEmpty()) {
+                recyclerView.visibility = View.GONE
+                emptyView.visibility = View.VISIBLE
+            } else {
+                emptyView.visibility = View.GONE
+                recyclerView.visibility = View.VISIBLE
+                adapter.submitList(results)
+            }
+        }
+    }
+
+    private inner class SearchResultAdapter(
+        private val onTrackClick: (KaraokeTrackItem) -> Unit
+    ) : RecyclerView.Adapter<SearchResultAdapter.TrackViewHolder>() {
+
+        private val items = mutableListOf<KaraokeTrackItem>()
+
+        fun submitList(newItems: List<KaraokeTrackItem>) {
+            items.clear()
+            items.addAll(newItems)
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TrackViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_youtube_search_result, parent, false)
+            return TrackViewHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: TrackViewHolder, position: Int) {
+            holder.bind(items[position])
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        inner class TrackViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            private val ivThumb: ImageView = itemView.findViewById(R.id.ivTrackThumb)
+            private val tvDuration: TextView = itemView.findViewById(R.id.tvTrackDuration)
+            private val tvTitle: TextView = itemView.findViewById(R.id.tvTrackTitle)
+            private val tvSubtitle: TextView = itemView.findViewById(R.id.tvTrackSubtitle)
+
+            fun bind(item: KaraokeTrackItem) {
+                tvTitle.text = item.title
+                tvDuration.text = item.duration.ifBlank { "Karaoke" }
+                tvSubtitle.text = "${item.subtitle} • Ketuk untuk putar"
+                ivThumb.setImageDrawable(null)
+                ivThumb.tag = item.thumbnailUrl
+
+                YouTubeSearchHelper.loadThumbnail(item.thumbnailUrl) { bmp ->
+                    if (ivThumb.tag == item.thumbnailUrl && bmp != null) {
+                        ivThumb.setImageBitmap(bmp)
+                    }
+                }
+
+                itemView.setOnClickListener {
+                    onTrackClick(item)
                 }
             }
         }
     }
 
-    private fun showPlaylistDialog() {
-        val titles = karaokePlaylist.map { it.title }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Antrean Lagu Karaoke")
-            .setItems(titles) { _, which ->
-                currentPlaylistIdx = which
-                val item = karaokePlaylist[which]
-                loadAndPlayVideo(item.videoId, item.title)
+    private fun showSearchResultsModal(
+        title: String,
+        initialTracks: List<KaraokeTrackItem>,
+        loading: Boolean
+    ): SearchModalController {
+        activeSearchDialog?.dismiss()
+
+        val dialogView = LayoutInflater.from(this)
+            .inflate(R.layout.dialog_youtube_search_results, null)
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogView)
+            .create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        activeSearchDialog = dialog
+
+        val tvTitle = dialogView.findViewById<TextView>(R.id.tvSearchModalTitle)
+        val btnClose = dialogView.findViewById<TextView>(R.id.btnCloseSearchModal)
+        val layoutLoading = dialogView.findViewById<View>(R.id.layoutSearchLoading)
+        val tvEmpty = dialogView.findViewById<TextView>(R.id.tvSearchEmpty)
+        val rvResults = dialogView.findViewById<RecyclerView>(R.id.rvSearchResults)
+
+        tvTitle.text = title
+        val adapter = SearchResultAdapter { chosenTrack ->
+            dialog.dismiss()
+            addTrackAndPlay(chosenTrack, resetSkipCounter = true)
+        }
+        rvResults.layoutManager = LinearLayoutManager(this)
+        rvResults.adapter = adapter
+
+        if (loading) {
+            layoutLoading.visibility = View.VISIBLE
+            rvResults.visibility = View.GONE
+            tvEmpty.visibility = View.GONE
+        } else if (initialTracks.isEmpty()) {
+            layoutLoading.visibility = View.GONE
+            rvResults.visibility = View.GONE
+            tvEmpty.visibility = View.VISIBLE
+        } else {
+            layoutLoading.visibility = View.GONE
+            tvEmpty.visibility = View.GONE
+            rvResults.visibility = View.VISIBLE
+            adapter.submitList(initialTracks)
+        }
+
+        btnClose.setOnClickListener { dialog.dismiss() }
+        dialog.setOnDismissListener {
+            if (activeSearchDialog === dialog) {
+                activeSearchDialog = null
             }
-            .setNegativeButton("Tutup", null)
-            .show()
+        }
+        dialog.show()
+
+        val maxW = (560f * resources.displayMetrics.density).roundToInt()
+        val targetW = (resources.displayMetrics.widthPixels * 0.90f).roundToInt().coerceAtMost(maxW)
+        dialog.window?.setLayout(targetW, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+        return SearchModalController(dialog, layoutLoading, tvEmpty, rvResults, adapter)
     }
 
-    private fun addTrackAndPlay(item: KaraokeTrackItem) {
+    private fun addTrackAndPlay(item: KaraokeTrackItem, resetSkipCounter: Boolean = true) {
+        if (resetSkipCounter) {
+            consecutiveAutoSkipCount = 0
+            blockedEmbedIds.remove(item.videoId)
+        }
         val existingIdx = karaokePlaylist.indexOfFirst { it.videoId == item.videoId }
         currentPlaylistIdx = if (existingIdx >= 0) {
             existingIdx
@@ -1666,7 +2010,6 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "AudioPlaybackCapture memerlukan Android 10+", Toast.LENGTH_LONG).show()
             return
         }
-        MediaProjectionService.start(this)
         val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
     }
