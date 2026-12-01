@@ -73,40 +73,32 @@ void AudioEngine::restartWithDevices(int32_t inputDeviceId, int32_t outputDevice
 }
 
 bool AudioEngine::openStreamsLocked() {
-    // 1. Open Output Stream: LowLatency + Exclusive (fallback to Shared) + Float + Usage::Game
-    // Usage::Game allows AudioPlaybackCaptureConfiguration to exclude Oboe Master Output
-    // while capturing USAGE_MEDIA from YouTubePlayerView -> ZERO feedback loop!
-    auto buildOutput = [&](oboe::SharingMode sharingMode) -> oboe::Result {
+    // 1. Open Output Stream with SharingMode::Shared + PerformanceMode::LowLatency
+    // SharingMode::Shared allows system/WebView YouTube audio (USAGE_MEDIA) to mix
+    // simultaneously with our Oboe DSP output (USAGE_GAME) without blocking YouTube playback.
+    auto buildOutput = [&](int32_t deviceId) -> oboe::Result {
         oboe::AudioStreamBuilder outBuilder;
         outBuilder.setDirection(oboe::Direction::Output)
                 ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
-                ->setSharingMode(sharingMode)
+                ->setSharingMode(oboe::SharingMode::Shared)
                 ->setFormat(oboe::AudioFormat::Float)
                 ->setChannelCount(oboe::ChannelCount::Stereo)
                 ->setUsage(oboe::Usage::Game)
                 ->setContentType(oboe::ContentType::Music)
                 ->setDataCallback(this)
                 ->setErrorCallback(this);
-        if (mOutputDeviceId != oboe::kUnspecified) {
-            outBuilder.setDeviceId(mOutputDeviceId);
+        if (deviceId != oboe::kUnspecified) {
+            outBuilder.setDeviceId(deviceId);
         }
         return outBuilder.openStream(mOutputStream);
     };
 
-    oboe::Result result = buildOutput(oboe::SharingMode::Exclusive);
-    bool exclusiveUsed = (result == oboe::Result::OK &&
-                          mOutputStream->getSharingMode() == oboe::SharingMode::Exclusive);
-    if (result != oboe::Result::OK) {
-        LOGW("Exclusive output open failed (%s), falling back to Shared",
-             oboe::convertToText(result));
-        result = buildOutput(oboe::SharingMode::Shared);
-        exclusiveUsed = false;
-    }
+    oboe::Result result = buildOutput(mOutputDeviceId);
     if (result != oboe::Result::OK && mOutputDeviceId != oboe::kUnspecified) {
-        LOGW("Output device %d failed (%s), falling back to default output",
+        LOGW("Output device %d failed (%s), falling back to default shared output",
              mOutputDeviceId, oboe::convertToText(result));
         mOutputDeviceId = oboe::kUnspecified;
-        result = buildOutput(oboe::SharingMode::Shared);
+        result = buildOutput(oboe::kUnspecified);
     }
     if (result != oboe::Result::OK || !mOutputStream) {
         LOGE("Failed to open output stream: %s", oboe::convertToText(result));
@@ -117,9 +109,9 @@ bool AudioEngine::openStreamsLocked() {
     const int32_t framesPerBurst = std::max(32, mOutputStream->getFramesPerBurst());
     mSampleRate.store(sampleRate, std::memory_order_relaxed);
     mFramesPerBurst.store(framesPerBurst, std::memory_order_relaxed);
-    mIsExclusiveOutput.store(exclusiveUsed, std::memory_order_relaxed);
+    mIsExclusiveOutput.store(false, std::memory_order_relaxed);
 
-    // Tune output buffer to minimal hardware burst multiple (2 * framesPerBurst)
+    // Low-latency buffer tuning (2 bursts) while staying glitch-free in Shared mode
     const int32_t targetBuffer = std::min(mOutputStream->getBufferCapacityInFrames(),
                                           framesPerBurst * 2);
     mOutputStream->setBufferSizeInFrames(targetBuffer);
@@ -133,38 +125,40 @@ bool AudioEngine::openStreamsLocked() {
     mDelay.prepare(sr);
     mSamplePads.init(sr);
     mYtRingBuffer.clear();
+    mFeedbackDuckGain = 1.0f;
+    mConsecutiveHotBlocks = 0;
+    mFeedbackGuardTriggered.store(false, std::memory_order_relaxed);
 
-    // 2. Open Input Stream matching output sample rate: LowLatency + Exclusive (fallback Shared)
-    auto buildInput = [&](oboe::SharingMode sharingMode, int32_t devId) -> oboe::Result {
+    // 2. Open Input Stream with InputPreset::VoiceCommunication + SharingMode::Shared
+    // InputPreset::VoiceCommunication activates hardware Acoustic Echo Canceler (AEC)
+    // and Noise Suppression in the Android Audio HAL to eliminate acoustic echo/looping.
+    auto buildInput = [&](int32_t devId) -> oboe::Result {
         oboe::AudioStreamBuilder inBuilder;
         inBuilder.setDirection(oboe::Direction::Input)
                 ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
-                ->setSharingMode(sharingMode)
+                ->setSharingMode(oboe::SharingMode::Shared)
                 ->setFormat(oboe::AudioFormat::Float)
                 ->setSampleRate(sampleRate)
-                ->setInputPreset(oboe::InputPreset::VoicePerformance);
+                ->setInputPreset(oboe::InputPreset::VoiceCommunication);
         if (devId != oboe::kUnspecified) {
             inBuilder.setDeviceId(devId);
         }
         return inBuilder.openStream(mInputStream);
     };
 
-    oboe::Result inRes = buildInput(oboe::SharingMode::Exclusive, mInputDeviceId);
-    if (inRes != oboe::Result::OK) {
-        inRes = buildInput(oboe::SharingMode::Shared, mInputDeviceId);
-    }
+    oboe::Result inRes = buildInput(mInputDeviceId);
     if (inRes != oboe::Result::OK && mInputDeviceId != oboe::kUnspecified) {
-        LOGW("Input device %d failed (%s), falling back to default mic",
+        LOGW("Input device %d failed (%s), falling back to default AEC mic",
              mInputDeviceId, oboe::convertToText(inRes));
         mInputDeviceId = oboe::kUnspecified;
-        inRes = buildInput(oboe::SharingMode::Shared, oboe::kUnspecified);
+        inRes = buildInput(oboe::kUnspecified);
     }
 
     if (inRes == oboe::Result::OK && mInputStream) {
         mInputChannelCount.store(std::min(2, std::max(1, mInputStream->getChannelCount())),
                                  std::memory_order_relaxed);
         mInputStream->requestStart();
-        LOGI("Input stream started: sr=%d, ch=%d, dev=%d",
+        LOGI("Input stream started (VoiceCommunication AEC, Shared): sr=%d, ch=%d, dev=%d",
              mInputStream->getSampleRate(),
              mInputStream->getChannelCount(),
              mInputStream->getDeviceId());
@@ -181,8 +175,8 @@ bool AudioEngine::openStreamsLocked() {
         return false;
     }
 
-    LOGI("Oboe Output started: sr=%d, burst=%d, buf=%d, exclusive=%d",
-         sampleRate, framesPerBurst, mOutputStream->getBufferSizeInFrames(), exclusiveUsed ? 1 : 0);
+    LOGI("Oboe Shared Output started: sr=%d, burst=%d, buf=%d",
+         sampleRate, framesPerBurst, mOutputStream->getBufferSizeInFrames());
     return true;
 }
 
@@ -216,7 +210,6 @@ void AudioEngine::drainInputStream(int32_t numFrames) noexcept {
     const int32_t maxFrames = std::min(numFrames, static_cast<int32_t>(mInputScratch.size()) / safeCh);
     if (maxFrames <= 0) return;
 
-    // Non-blocking read (timeout = 0) to maintain zero-glitch output cadence
     auto readRes = mInputStream->read(mInputScratch.data(), maxFrames, 0);
     if (!readRes || readRes.value() <= 0) {
         return;
@@ -226,7 +219,6 @@ void AudioEngine::drainInputStream(int32_t numFrames) noexcept {
     if (safeCh == 1) {
         for (int32_t i = 0; i < framesRead; ++i) {
             const float s = mInputScratch[i];
-            // Mono USB OTG / Mic goes to C1 (primary vocal)
             mChL[i] = s;
             mChR[i] = s;
         }
@@ -234,7 +226,6 @@ void AudioEngine::drainInputStream(int32_t numFrames) noexcept {
         for (int32_t i = 0; i < framesRead; ++i) {
             const float inL = mInputScratch[i * safeCh];
             const float inR = mInputScratch[i * safeCh + 1];
-            // Stereo USB OTG soundcard (e.g. F999): Left -> C1 Vocal, Right -> C2 Guest/Instr, Sum -> C4 Line-In
             mChL[i] = inL;
             mChR[i] = inL;
             mCh2L[i] = inR;
@@ -251,7 +242,6 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* oboeStream
     auto* output = static_cast<float*>(audioData);
     const int32_t framesToProcess = std::min(numFrames, kMaxFramesPerCallback);
 
-    // Zero master & aux accumulation buffers
     std::fill_n(mMasterL.data(), framesToProcess, 0.0f);
     std::fill_n(mMasterR.data(), framesToProcess, 0.0f);
     std::fill_n(mReverbInL.data(), framesToProcess, 0.0f);
@@ -261,32 +251,39 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* oboeStream
     std::fill_n(mAuxOutL.data(), framesToProcess, 0.0f);
     std::fill_n(mAuxOutR.data(), framesToProcess, 0.0f);
 
-    // 1. Read Hardware Input (USB OTG / Mic) for C1, C2, C4
+    // 1. Read Hardware Input (AEC VoiceCommunication) for C1, C2, C4
     drainInputStream(framesToProcess);
 
     // 2. Read Internal YouTube Capture RingBuffer for C3
     mYtRingBuffer.readFrames(mCh3L.data(), mCh3R.data(), static_cast<size_t>(framesToProcess));
 
-    // Check global Solo status
     const bool anySolo = mChannels[0].isSolo() || mChannels[1].isSolo() ||
                          mChannels[2].isSolo() || mChannels[3].isSolo();
+
+    // Auto-mute mic monitoring when no headset/earphone/USB DAC is attached
+    // to prevent speaker -> microphone acoustic feedback looping.
+    const bool bypassMicMonitor = !isMicMonitoringActive();
 
     // 3. Process all 4 Channel Strips
     mChannels[0].process(mChL.data(), mChR.data(), mMasterL.data(), mMasterR.data(),
                          mReverbInL.data(), mReverbInR.data(),
-                         mDelayInL.data(), mDelayInR.data(), framesToProcess, anySolo);
+                         mDelayInL.data(), mDelayInR.data(),
+                         framesToProcess, anySolo, bypassMicMonitor);
 
     mChannels[1].process(mCh2L.data(), mCh2R.data(), mMasterL.data(), mMasterR.data(),
                          mReverbInL.data(), mReverbInR.data(),
-                         mDelayInL.data(), mDelayInR.data(), framesToProcess, anySolo);
+                         mDelayInL.data(), mDelayInR.data(),
+                         framesToProcess, anySolo, bypassMicMonitor);
 
     mChannels[2].process(mCh3L.data(), mCh3R.data(), mMasterL.data(), mMasterR.data(),
                          mReverbInL.data(), mReverbInR.data(),
-                         mDelayInL.data(), mDelayInR.data(), framesToProcess, anySolo);
+                         mDelayInL.data(), mDelayInR.data(),
+                         framesToProcess, anySolo, false);
 
     mChannels[3].process(mCh4L.data(), mCh4R.data(), mMasterL.data(), mMasterR.data(),
                          mReverbInL.data(), mReverbInR.data(),
-                         mDelayInL.data(), mDelayInR.data(), framesToProcess, anySolo);
+                         mDelayInL.data(), mDelayInR.data(),
+                         framesToProcess, anySolo, bypassMicMonitor);
 
     // 4. Aux Bus Processing (Schroeder Reverb + Stereo Delay)
     mReverb.processAccumulate(mReverbInL.data(), mReverbInR.data(),
@@ -310,15 +307,36 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* oboeStream
     // 5. Mix Pre-loaded RAM Sample Pads into Master Bus
     mSamplePads.mixIntoMaster(mMasterL.data(), mMasterR.data(), framesToProcess);
 
-    // 6. Apply Master Fader
+    // 6. Master Fader + Adaptive Anti-Feedback Gain Limiter Guard
     const float targetMaster = dbToLinear(mMasterFaderDb.load(std::memory_order_relaxed));
+    float preLimiterPeak = 0.0f;
     for (int32_t i = 0; i < framesToProcess; ++i) {
         mSmoothedMasterFader += 0.02f * (targetMaster - mSmoothedMasterFader);
         mMasterL[i] *= mSmoothedMasterFader;
         mMasterR[i] *= mSmoothedMasterFader;
+        preLimiterPeak = std::max(preLimiterPeak,
+                                  std::max(std::fabs(mMasterL[i]), std::fabs(mMasterR[i])));
     }
 
-    // 7. Brickwall / Soft Limiter (std::tanhf) to prevent clipping on live stream
+    // Feedback / oscillation guard: if sustained peaks exceed 0.90 while mic monitoring
+    // is active, smoothly attenuate master output to suppress howling before SoftLimiter.
+    if (!bypassMicMonitor && preLimiterPeak > 0.90f) {
+        mConsecutiveHotBlocks++;
+    } else if (preLimiterPeak < 0.65f) {
+        mConsecutiveHotBlocks = 0;
+    }
+
+    const bool guardTriggered = (mConsecutiveHotBlocks >= 6);
+    mFeedbackGuardTriggered.store(guardTriggered, std::memory_order_relaxed);
+    const float targetDuck = guardTriggered ? 0.35f : 1.0f;
+    const float duckCoeff = guardTriggered ? 0.12f : 0.004f;
+    for (int32_t i = 0; i < framesToProcess; ++i) {
+        mFeedbackDuckGain += duckCoeff * (targetDuck - mFeedbackDuckGain);
+        mMasterL[i] *= mFeedbackDuckGain;
+        mMasterR[i] *= mFeedbackDuckGain;
+    }
+
+    // 7. Brickwall / Soft Limiter (std::tanhf) to guarantee zero digital clipping
     mSoftLimiter.processStereo(mMasterL.data(), mMasterR.data(), framesToProcess);
 
     // 8. Interleave to Oboe Output & Compute Stereo Master Peak VU
@@ -326,8 +344,8 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* oboeStream
     float peakR = 0.0f;
     const int32_t outChannels = oboeStream->getChannelCount();
     for (int32_t i = 0; i < framesToProcess; ++i) {
-        const float l = mMasterL[i];
-        const float r = mMasterR[i];
+        const float l = clampFloat(mMasterL[i], -0.985f, 0.985f);
+        const float r = clampFloat(mMasterR[i], -0.985f, 0.985f);
         if (outChannels >= 2) {
             output[i * outChannels] = l;
             output[i * outChannels + 1] = r;
@@ -338,7 +356,6 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* oboeStream
         peakR = std::max(peakR, std::fabs(r));
     }
 
-    // Zero any tail frames if numFrames > kMaxFramesPerCallback
     for (int32_t i = framesToProcess; i < numFrames; ++i) {
         for (int32_t c = 0; c < outChannels; ++c) {
             output[i * outChannels + c] = 0.0f;

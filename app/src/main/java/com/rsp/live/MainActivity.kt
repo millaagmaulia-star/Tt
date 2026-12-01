@@ -2,10 +2,11 @@ package com.rsp.live
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -30,6 +31,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.R
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
@@ -67,6 +69,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var audioManager: AudioManager
     private lateinit var internalCapturer: InternalAudioCapturer
     private var projectState = MixerProjectState()
+    private var audioFocusRequest: AudioFocusRequest? = null
 
     private lateinit var stripViewsList: List<StripViews>
     private lateinit var faderMaster: VerticalFaderView
@@ -81,12 +84,14 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tvUsbInputStatus: TextView
     private lateinit var tvOutputRouteStatus: TextView
+    private lateinit var tvFeedbackGuard: TextView
     private lateinit var tvLatencyBadge: TextView
     private lateinit var btnCaptureYtAudio: TextView
     private lateinit var spinnerPreset: Spinner
     private lateinit var btnSaveProject: TextView
 
     private lateinit var youtubePlayerView: YouTubePlayerView
+    private lateinit var tvYoutubeStatus: TextView
     private var activeYouTubePlayer: YouTubePlayer? = null
     private lateinit var etYoutubeSearch: EditText
     private lateinit var btnPlayYoutube: Button
@@ -94,18 +99,35 @@ class MainActivity : AppCompatActivity() {
     private lateinit var karaokeAdapter: KaraokeCatalogAdapter
 
     private val karaokeCatalog = mutableListOf(
-        KaraokeTrackItem("Lofi Hip Hop Radio - Beats to Relax", "Lofi Girl Live", "jfKfPfyJRdk", "LIVE"),
-        KaraokeTrackItem("Acoustic Karaoke Backing Track (Cmaj)", "Studio Karaoke", "5qap5aO4i9A", "TRACK"),
-        KaraokeTrackItem("Pop Ballad Karaoke Instrumental", "Karaoke Hits", "DWcJFNfaw9c", "KARAOKE"),
-        KaraokeTrackItem("Slow Rock Guitar Backing Track", "Session Jam", "4xDzrJKXOOY", "JAM")
+        KaraokeTrackItem("Lofi Hip Hop Radio - Backing Beats", "Lofi Girl Live", "jfKfPfyJRdk", "LIVE"),
+        KaraokeTrackItem("Synthwave Chill Radio - Vocal Jam", "Lofi Girl Synth", "4xDzrJKXOOY", "JAM"),
+        KaraokeTrackItem("Chillhop Instrumental Radio", "Chillhop Music", "7NOSDKb0HlU", "CHILL"),
+        KaraokeTrackItem("YouTube Embed Test Audio/Video", "Official Embed", "M7lc1UVf-VE", "TEST")
     )
 
     private var lockedInputDeviceId: Int = -1
     private var lockedOutputDeviceId: Int = -1
+    private var hasHeadsetOrDac: Boolean = false
+    private var speakerMonitorOverride: Boolean = false
     private var engineStarted = false
     private var ignorePresetCallback = true
 
-    // 60fps VU Meter polling (zero allocation per frame)
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                activeYouTubePlayer?.setVolume(100)
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                // Keep both Oboe and YouTube active without pausing
+            }
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                // Re-assert normal media mode so WebView YouTube is never stranded
+                audioManager.mode = AudioManager.MODE_NORMAL
+            }
+        }
+    }
+
+    // 60fps VU Meter & Feedback Guard polling (zero allocation per frame)
     private val vuHandler = Handler(Looper.getMainLooper())
     private val vuBuffer = FloatArray(6)
     private val vuPollRunnable = object : Runnable {
@@ -117,6 +139,17 @@ class MainActivity : AppCompatActivity() {
                 }
                 vuMasterLeft.level = vuBuffer[4]
                 vuMasterRight.level = vuBuffer[5]
+
+                val guardTripped = AudioEngineBridge.nativeIsFeedbackGuardTriggered()
+                if (guardTripped) {
+                    tvFeedbackGuard.text = "GUARD: DUCK"
+                    tvFeedbackGuard.setTextColor(0xFFFFB74D.toInt())
+                    tvFeedbackGuard.isSelected = false
+                } else {
+                    tvFeedbackGuard.text = "AEC+GUARD"
+                    tvFeedbackGuard.setTextColor(0xFF81C784.toInt())
+                    tvFeedbackGuard.isSelected = true
+                }
             }
             vuHandler.postDelayed(this, 16L)
         }
@@ -138,16 +171,14 @@ class MainActivity : AppCompatActivity() {
         val recordGranted = grants[Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        if (recordGranted) {
-            startAudioEngine()
-        } else {
+        if (!recordGranted) {
             Toast.makeText(
                 this,
                 "Izin mikrofon diperlukan untuk input Channel 1 & Channel 2",
                 Toast.LENGTH_LONG
             ).show()
-            startAudioEngine()
         }
+        startAudioEngine()
     }
 
     private val mediaProjectionLauncher = registerForActivityResult(
@@ -194,12 +225,18 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.rootContainer)) { view, insets ->
-            val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val sysBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
             view.setPadding(sysBars.left, sysBars.top, sysBars.right, sysBars.bottom)
             insets
         }
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        // Ensure normal media routing so WebView YouTube audio is never attenuated/rerouted to earpiece
+        audioManager.mode = AudioManager.MODE_NORMAL
+        requestCoexistenceAudioFocus()
+
         internalCapturer = InternalAudioCapturer(applicationContext).apply {
             onCaptureStateChanged = { active, err ->
                 runOnUiThread {
@@ -235,6 +272,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        audioManager.mode = AudioManager.MODE_NORMAL
+        requestCoexistenceAudioFocus()
         vuHandler.removeCallbacks(vuPollRunnable)
         vuHandler.post(vuPollRunnable)
     }
@@ -252,13 +291,48 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         vuHandler.removeCallbacks(vuPollRunnable)
+        abandonCoexistenceAudioFocus()
         internalCapturer.stopCapture()
         AudioEngineBridge.nativeStop()
+    }
+
+    private fun requestCoexistenceAudioFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attrs)
+                .setWillPauseWhenDucked(false)
+                .setAcceptsDelayedFocusGain(true)
+                .setOnAudioFocusChangeListener(audioFocusListener)
+                .build()
+            audioFocusRequest = req
+            audioManager.requestAudioFocus(req)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                audioFocusListener,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN
+            )
+        }
+    }
+
+    private fun abandonCoexistenceAudioFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(audioFocusListener)
+        }
     }
 
     private fun bindViews() {
         tvUsbInputStatus = findViewById(R.id.tvUsbInputStatus)
         tvOutputRouteStatus = findViewById(R.id.tvOutputRouteStatus)
+        tvFeedbackGuard = findViewById(R.id.tvFeedbackGuard)
         tvLatencyBadge = findViewById(R.id.tvLatencyBadge)
         btnCaptureYtAudio = findViewById(R.id.btnCaptureYtAudio)
         spinnerPreset = findViewById(R.id.spinnerPreset)
@@ -275,6 +349,7 @@ class MainActivity : AppCompatActivity() {
         tvAuxDlyVal = findViewById(R.id.tvAuxDlyVal)
 
         youtubePlayerView = findViewById(R.id.youtubePlayerView)
+        tvYoutubeStatus = findViewById(R.id.tvYoutubeStatus)
         etYoutubeSearch = findViewById(R.id.etYoutubeSearch)
         btnPlayYoutube = findViewById(R.id.btnPlayYoutube)
         rvKaraokeList = findViewById(R.id.rvKaraokeList)
@@ -448,6 +523,23 @@ class MainActivity : AppCompatActivity() {
                 requestYouTubeInternalCapture()
             }
         }
+
+        // Allow tapping monitor badge to toggle Speaker Monitor Override when no headset is plugged
+        tvOutputRouteStatus.setOnClickListener {
+            if (!hasHeadsetOrDac) {
+                speakerMonitorOverride = !speakerMonitorOverride
+                AudioEngineBridge.nativeSetSpeakerMonitorOverride(speakerMonitorOverride)
+                updateMonitorBadge()
+                val msg = if (speakerMonitorOverride) {
+                    "Monitor Speaker AKTIF (dengan AEC). Gunakan headset jika terasa feedback."
+                } else {
+                    "Monitor Speaker di-MUTE otomatis (aman dari pantulan/echo)."
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Monitoring aktif via Headset / USB DAC", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun setupSamplePads() {
@@ -487,7 +579,7 @@ class MainActivity : AppCompatActivity() {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 (view as? TextView)?.apply {
                     setTextColor(0xFF4DD0E1.toInt())
-                    textSize = 11f
+                    textSize = 10.5f
                 }
                 if (ignorePresetCallback) {
                     ignorePresetCallback = false
@@ -514,12 +606,67 @@ class MainActivity : AppCompatActivity() {
         val options = IFramePlayerOptions.Builder()
             .controls(1)
             .rel(0)
+            .ivLoadPolicy(3)
+            .ccLoadPolicy(0)
             .build()
 
         youtubePlayerView.initialize(object : AbstractYouTubePlayerListener() {
             override fun onReady(youTubePlayer: YouTubePlayer) {
                 activeYouTubePlayer = youTubePlayer
+                youTubePlayer.unMute()
+                youTubePlayer.setVolume(100)
                 youTubePlayer.cueVideo(projectState.currentVideoId, 0f)
+                tvYoutubeStatus.text = "YouTube Ready • Co-existence Audio Shared Aktif"
+                tvYoutubeStatus.setTextColor(0xFF81C784.toInt())
+            }
+
+            override fun onStateChange(
+                youTubePlayer: YouTubePlayer,
+                state: PlayerConstants.PlayerState
+            ) {
+                when (state) {
+                    PlayerConstants.PlayerState.PLAYING -> {
+                        requestCoexistenceAudioFocus()
+                        youTubePlayer.unMute()
+                        youTubePlayer.setVolume(100)
+                        tvYoutubeStatus.text = "PLAYING • ID: ${projectState.currentVideoId}"
+                        tvYoutubeStatus.setTextColor(0xFF4DD0E1.toInt())
+                    }
+                    PlayerConstants.PlayerState.BUFFERING -> {
+                        tvYoutubeStatus.text = "Buffering video YouTube..."
+                        tvYoutubeStatus.setTextColor(0xFFFFB74D.toInt())
+                    }
+                    PlayerConstants.PlayerState.PAUSED -> {
+                        tvYoutubeStatus.text = "PAUSED • ID: ${projectState.currentVideoId}"
+                        tvYoutubeStatus.setTextColor(0xFF9AA4B2.toInt())
+                    }
+                    PlayerConstants.PlayerState.ENDED -> {
+                        tvYoutubeStatus.text = "Video selesai • Pilih lagu berikutnya"
+                        tvYoutubeStatus.setTextColor(0xFF9AA4B2.toInt())
+                    }
+                    else -> Unit
+                }
+            }
+
+            override fun onError(
+                youTubePlayer: YouTubePlayer,
+                error: PlayerConstants.PlayerError
+            ) {
+                val message = when (error) {
+                    PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER ->
+                        "Video diblokir untuk embed oleh pemiliknya (Error 101/150). Pilih video karaoke lain."
+                    PlayerConstants.PlayerError.VIDEO_NOT_FOUND ->
+                        "Video tidak ditemukan atau telah dihapus dari YouTube."
+                    PlayerConstants.PlayerError.INVALID_PARAMETER_IN_REQUEST ->
+                        "URL atau Video ID YouTube tidak valid."
+                    PlayerConstants.PlayerError.HTML_5_PLAYER ->
+                        "Gangguan pemutar HTML5 YouTube. Periksa koneksi internet Anda."
+                    PlayerConstants.PlayerError.UNKNOWN ->
+                        "Terjadi kesalahan pemutaran YouTube. Coba video lain."
+                }
+                tvYoutubeStatus.text = "ERROR: $message"
+                tvYoutubeStatus.setTextColor(0xFFEF5350.toInt())
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
             }
         }, options)
 
@@ -579,9 +726,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadYouTubeVideo(videoId: String, label: String) {
         projectState.currentVideoId = videoId
-        activeYouTubePlayer?.loadVideo(videoId, 0f)
+        requestCoexistenceAudioFocus()
+        val player = activeYouTubePlayer
+        if (player == null) {
+            Toast.makeText(this, "Menunggu YouTube Player siap...", Toast.LENGTH_SHORT).show()
+            return
+        }
+        player.unMute()
+        player.setVolume(100)
+        player.loadVideo(videoId, 0f)
         karaokeAdapter.submitList(karaokeCatalog, videoId)
-        Toast.makeText(this, "Memutar: $label", Toast.LENGTH_SHORT).show()
+        tvYoutubeStatus.text = "Memuat: $label"
+        tvYoutubeStatus.setTextColor(0xFF4DD0E1.toInt())
     }
 
     private fun extractYouTubeVideoId(input: String): String? {
@@ -593,7 +749,8 @@ class MainActivity : AppCompatActivity() {
             Regex("(?:v=|/)([A-Za-z0-9_-]{11})(?:[&?/]|$)"),
             Regex("youtu\\.be/([A-Za-z0-9_-]{11})"),
             Regex("youtube\\.com/shorts/([A-Za-z0-9_-]{11})"),
-            Regex("youtube\\.com/live/([A-Za-z0-9_-]{11})")
+            Regex("youtube\\.com/live/([A-Za-z0-9_-]{11})"),
+            Regex("youtube\\.com/embed/([A-Za-z0-9_-]{11})")
         )
         for (regex in patterns) {
             val match = regex.find(trimmed)
@@ -654,15 +811,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startAudioEngine() {
+        requestCoexistenceAudioFocus()
         val ok = AudioEngineBridge.nativeStart(lockedInputDeviceId, lockedOutputDeviceId)
         engineStarted = ok
+        AudioEngineBridge.nativeSetHeadsetConnected(hasHeadsetOrDac)
+        AudioEngineBridge.nativeSetSpeakerMonitorOverride(speakerMonitorOverride)
         PresetManager.syncStateToNative(projectState)
         updateLatencyBadge()
     }
 
     /**
-     * Locks C1 Input Stream exclusively to USB OTG Audio (e.g. F999 Soundcard) if attached,
-     * and locks Master Output Stream to Wired Headset / 3.5mm Jack or USB DAC if attached.
+     * Locks C1 Input Stream to USB OTG Audio when connected, locks Master Output to
+     * Wired Headset / 3.5mm Jack / USB DAC, and automatically mutes mic speaker
+     * monitoring when no headset/earphone is attached to eliminate acoustic feedback.
      */
     private fun refreshHardwareAudioRouting(restartStreams: Boolean) {
         val inputs = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
@@ -676,9 +837,11 @@ class MainActivity : AppCompatActivity() {
             it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
                 it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
                 it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
-                it.type == AudioDeviceInfo.TYPE_USB_DEVICE
+                it.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
         }
         val newOutputId = preferredOutput?.id ?: -1
+        hasHeadsetOrDac = (preferredOutput != null)
 
         val changed = (newInputId != lockedInputDeviceId || newOutputId != lockedOutputDeviceId)
         lockedInputDeviceId = newInputId
@@ -688,20 +851,12 @@ class MainActivity : AppCompatActivity() {
             tvUsbInputStatus.text = "OTG: USB AUDIO"
             updateTogglePill(tvUsbInputStatus, true, 0xFF81C784.toInt())
         } else {
-            tvUsbInputStatus.text = "IN: MIC"
-            updateTogglePill(tvUsbInputStatus, false, 0xFF81C784.toInt())
+            tvUsbInputStatus.text = "IN: MIC (AEC)"
+            updateTogglePill(tvUsbInputStatus, true, 0xFF4DD0E1.toInt())
         }
 
-        if (preferredOutput != null) {
-            val outLabel = if (preferredOutput.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
-                preferredOutput.type == AudioDeviceInfo.TYPE_USB_HEADSET
-            ) "OUT: USB DAC" else "OUT: 3.5mm JACK"
-            tvOutputRouteStatus.text = outLabel
-            updateTogglePill(tvOutputRouteStatus, true, 0xFF81C784.toInt())
-        } else {
-            tvOutputRouteStatus.text = "OUT: SPK"
-            updateTogglePill(tvOutputRouteStatus, false, 0xFF81C784.toInt())
-        }
+        AudioEngineBridge.nativeSetHeadsetConnected(hasHeadsetOrDac)
+        updateMonitorBadge()
 
         if (restartStreams && changed && engineStarted) {
             AudioEngineBridge.nativeSetAudioDevices(lockedInputDeviceId, lockedOutputDeviceId)
@@ -709,11 +864,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateMonitorBadge() {
+        when {
+            hasHeadsetOrDac -> {
+                tvOutputRouteStatus.text = "MON: HEADSET/DAC"
+                tvOutputRouteStatus.isSelected = false
+                tvOutputRouteStatus.setBackgroundResource(R.drawable.bg_pill_green)
+                tvOutputRouteStatus.isSelected = true
+                tvOutputRouteStatus.setTextColor(0xFF81C784.toInt())
+            }
+            speakerMonitorOverride -> {
+                tvOutputRouteStatus.text = "MON: SPK (AEC)"
+                tvOutputRouteStatus.setBackgroundResource(R.drawable.bg_pill_amber)
+                tvOutputRouteStatus.isSelected = true
+                tvOutputRouteStatus.setTextColor(0xFFFFB74D.toInt())
+            }
+            else -> {
+                tvOutputRouteStatus.text = "MON: SAFE-MUTE"
+                tvOutputRouteStatus.setBackgroundResource(R.drawable.bg_pill_amber)
+                tvOutputRouteStatus.isSelected = false
+                tvOutputRouteStatus.setTextColor(0xFFFFB74D.toInt())
+            }
+        }
+    }
+
     private fun updateLatencyBadge() {
         val sr = AudioEngineBridge.nativeGetSampleRate()
         val lat = AudioEngineBridge.nativeGetLatencyMs()
-        val mode = if (AudioEngineBridge.nativeIsExclusiveOutput()) "EXCL" else "SHARED"
-        tvLatencyBadge.text = String.format(Locale.US, "OBOE %dkHz • %.1fms • %s", sr / 1000, lat, mode)
+        tvLatencyBadge.text = String.format(Locale.US, "OBOE %dkHz • %.1fms • SHARED", sr / 1000, lat)
     }
 
     private fun requestYouTubeInternalCapture() {
@@ -721,7 +899,6 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "AudioPlaybackCapture memerlukan Android 10+", Toast.LENGTH_LONG).show()
             return
         }
-        // Start foreground service before launching projection consent so Android 10-15 allows getMediaProjection()
         MediaProjectionService.start(this)
         val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())

@@ -4,37 +4,53 @@
     android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/studio_bg"
+    android:background="#0D0F13"
     android:orientation="vertical">
 
-    <!-- Top Dark Studio Status & Control Header -->
+    <!-- Top Pro Digital Console Meter Bridge & Status Strip -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="36dp"
-        android:background="@color/studio_panel"
+        android:layout_height="38dp"
+        android:background="#151820"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="8dp">
 
-        <TextView
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="rsp/live"
-            android:textColor="@color/studio_cyan"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="rsp/live"
+                android:textColor="@color/studio_cyan"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:text="DSP"
+                android:textColor="@color/studio_orange"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvUsbInputStatus"
             android:layout_width="wrap_content"
             android:layout_height="22dp"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/bg_pill_green"
             android:gravity="center"
-            android:paddingHorizontal="7dp"
-            android:text="IN: MIC"
+            android:paddingHorizontal="6dp"
+            android:text="IN: MIC (AEC)"
             android:textColor="@color/studio_text_secondary"
-            android:textSize="9sp"
+            android:textSize="8.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -42,12 +58,26 @@
             android:layout_width="wrap_content"
             android:layout_height="22dp"
             android:layout_marginStart="4dp"
+            android:background="@drawable/bg_pill_amber"
+            android:contentDescription="Toggle Monitor Output Safety"
+            android:gravity="center"
+            android:paddingHorizontal="6dp"
+            android:text="MON: SAFE-MUTE"
+            android:textColor="@color/studio_orange"
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvFeedbackGuard"
+            android:layout_width="wrap_content"
+            android:layout_height="22dp"
+            android:layout_marginStart="4dp"
             android:background="@drawable/bg_pill_green"
             android:gravity="center"
-            android:paddingHorizontal="7dp"
-            android:text="OUT: SPK"
-            android:textColor="@color/studio_text_secondary"
-            android:textSize="9sp"
+            android:paddingHorizontal="6dp"
+            android:text="AEC+GUARD"
+            android:textColor="@color/studio_green"
+            android:textSize="8.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -58,30 +88,30 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="OBOE 48kHz"
+            android:text="OBOE 48kHz SHARED"
             android:textColor="@color/studio_text_muted"
-            android:textSize="9.5sp" />
+            android:textSize="9sp" />
 
         <TextView
             android:id="@+id/btnCaptureYtAudio"
             android:layout_width="wrap_content"
             android:layout_height="24dp"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="5dp"
             android:background="@drawable/bg_pill_cyan"
             android:contentDescription="Capture YouTube Internal Audio to Channel 3"
             android:gravity="center"
-            android:paddingHorizontal="8dp"
+            android:paddingHorizontal="7dp"
             android:text="@string/btn_capture_yt"
             android:textColor="@color/studio_text_primary"
-            android:textSize="9.5sp"
+            android:textSize="9sp"
             android:textStyle="bold" />
 
         <Spinner
             android:id="@+id/spinnerPreset"
-            android:layout_width="132dp"
+            android:layout_width="124dp"
             android:layout_height="26dp"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/bg_studio_panel"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/bg_scribble_strip"
             android:popupBackground="@color/studio_panel_elevated" />
 
         <TextView
@@ -91,10 +121,10 @@
             android:background="@drawable/bg_pill_green"
             android:contentDescription="Save Mixer Project JSON"
             android:gravity="center"
-            android:paddingHorizontal="8dp"
+            android:paddingHorizontal="7dp"
             android:text="@string/btn_save_project"
             android:textColor="@color/studio_green"
-            android:textSize="9.5sp"
+            android:textSize="9sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -103,7 +133,7 @@
         android:layout_height="1dp"
         android:background="@color/studio_border" />
 
-    <!-- Landscape Split-View: Left 45% YouTube Karaoke | Right 55% GP Mix Console -->
+    <!-- Landscape Split-View: Left 45% YouTube Karaoke | Right 55% Pro Digital Mixer Console -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -137,11 +167,23 @@
                     app:enableAutomaticInitialization="false" />
             </FrameLayout>
 
+            <!-- YouTube Playback Status Banner -->
+            <TextView
+                android:id="@+id/tvYoutubeStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="YouTube Ready • Gunakan headset agar vokal bebas echo"
+                android:textColor="@color/studio_text_secondary"
+                android:textSize="8.5sp" />
+
             <!-- Search / URL / Video ID Bar + PLAY Button -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
-                android:layout_marginTop="5dp"
+                android:layout_height="36dp"
+                android:layout_marginTop="3dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -150,7 +192,7 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_studio_panel"
+                    android:background="@drawable/bg_scribble_strip"
                     android:hint="@string/hint_youtube_url"
                     android:imeOptions="actionGo"
                     android:inputType="textUri"
@@ -158,7 +200,7 @@
                     android:paddingHorizontal="8dp"
                     android:textColor="@color/studio_text_primary"
                     android:textColorHint="@color/studio_text_muted"
-                    android:textSize="11sp" />
+                    android:textSize="10.5sp" />
 
                 <Button
                     android:id="@+id/btnPlayYoutube"
@@ -168,11 +210,11 @@
                     android:backgroundTint="@color/studio_cyan"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:minWidth="64dp"
+                    android:minWidth="60dp"
                     android:paddingHorizontal="10dp"
                     android:text="@string/btn_play"
                     android:textColor="@color/studio_bg"
-                    android:textSize="11sp"
+                    android:textSize="10.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -183,8 +225,8 @@
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="2dp"
                 android:text="KARAOKE QUICK QUEUE &amp; HISTORY"
-                android:textColor="@color/studio_text_secondary"
-                android:textSize="9sp"
+                android:textColor="@color/studio_cyan"
+                android:textSize="8.5sp"
                 android:textStyle="bold" />
 
             <androidx.recyclerview.widget.RecyclerView
@@ -196,7 +238,7 @@
                 android:scrollbars="vertical" />
         </LinearLayout>
 
-        <!-- RIGHT SIDE (55%): Mixer Console (C1, C2, C3, C4 + Sample Pads under C3/C4 + Master Bus) -->
+        <!-- RIGHT SIDE (55%): Digital Mixer Console (C1, C2, C3, C4 + Sample Pads under C3/C4 + Master Bus) -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -205,7 +247,7 @@
             android:orientation="horizontal"
             android:weightSum="100">
 
-            <!-- C1 & C2 Full-Height Channel Strips (40% of mixer width) -->
+            <!-- C1 & C2 Full-Height Channel Strips -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
@@ -222,14 +264,13 @@
                     layout="@layout/view_channel_strip" />
             </LinearLayout>
 
-            <!-- C3 & C4 Channel Strips + Sample Pads Below C3 & C4 (40% of mixer width) -->
+            <!-- C3 & C4 Channel Strips + MPC-Style Sample Pads Below C3 & C4 -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="40"
                 android:orientation="vertical">
 
-                <!-- Top: C3 & C4 Strips -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
@@ -246,7 +287,7 @@
                         layout="@layout/view_channel_strip" />
                 </LinearLayout>
 
-                <!-- Bottom below C3 & C4: 6-Pad RAM Sample Pad Engine -->
+                <!-- Sample Pads Panel below C3 & C4 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
@@ -263,7 +304,7 @@
                         android:gravity="center"
                         android:text="@string/label_sample_pads"
                         android:textColor="@color/studio_orange"
-                        android:textSize="8sp"
+                        android:textSize="7.5sp"
                         android:textStyle="bold" />
 
                     <LinearLayout
@@ -368,7 +409,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- MASTER BUS (Far Right, 20% of mixer width) -->
+            <!-- MASTER BUS SECTION (Far Right, 20% of mixer width) -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
@@ -378,32 +419,38 @@
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
                 android:paddingHorizontal="4dp"
-                android:paddingVertical="4dp">
+                android:paddingVertical="3dp">
 
-                <TextView
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:text="@string/label_master_bus"
-                    android:textColor="@color/studio_orange"
-                    android:textSize="9.5sp"
-                    android:textStyle="bold" />
+                    android:layout_height="20dp"
+                    android:background="@drawable/bg_scribble_strip"
+                    android:gravity="center">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/label_master_bus"
+                        android:textColor="@color/studio_orange"
+                        android:textSize="9sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <!-- Soft Limiter Toggle -->
                 <TextView
                     android:id="@+id/btnSoftLimiter"
                     android:layout_width="match_parent"
-                    android:layout_height="20dp"
+                    android:layout_height="19dp"
                     android:layout_marginTop="3dp"
                     android:background="@drawable/bg_pill_green"
                     android:contentDescription="Master Soft Limiter"
                     android:gravity="center"
                     android:text="@string/label_soft_limiter"
                     android:textColor="@color/studio_green"
-                    android:textSize="8sp"
+                    android:textSize="7.5sp"
                     android:textStyle="bold" />
 
-                <!-- Aux Send Return Knobs (Reverb Send 1 & Delay Send 2) -->
+                <!-- Aux Send Return LED Encoders (Reverb 1 & Delay 2) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -419,8 +466,8 @@
 
                         <com.rsp.live.ui.RotaryKnobView
                             android:id="@+id/knobAuxReverb"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
+                            android:layout_width="25dp"
+                            android:layout_height="25dp"
                             android:contentDescription="Aux Reverb Send 1" />
 
                         <TextView
@@ -442,8 +489,8 @@
 
                         <com.rsp.live.ui.RotaryKnobView
                             android:id="@+id/knobAuxDelay"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
+                            android:layout_width="25dp"
+                            android:layout_height="25dp"
                             android:contentDescription="Aux Delay Send 2" />
 
                         <TextView
@@ -457,11 +504,11 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Master Fader + Stereo Peak VU Meter (L & R) -->
+                <!-- Master Fader + Dual Stereo Peak VU Meter (L & R) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="2dp"
                     android:layout_weight="1"
                     android:orientation="horizontal">
 
@@ -474,27 +521,29 @@
 
                     <com.rsp.live.ui.VuMeterView
                         android:id="@+id/vuMasterLeft"
-                        android:layout_width="7dp"
+                        android:layout_width="8dp"
                         android:layout_height="match_parent"
-                        android:layout_marginVertical="6dp"
+                        android:layout_marginVertical="5dp"
                         android:layout_marginStart="2dp" />
 
                     <com.rsp.live.ui.VuMeterView
                         android:id="@+id/vuMasterRight"
-                        android:layout_width="7dp"
+                        android:layout_width="8dp"
                         android:layout_height="match_parent"
-                        android:layout_marginVertical="6dp"
-                        android:layout_marginStart="2dp" />
+                        android:layout_marginVertical="5dp"
+                        android:layout_marginStart="1.5dp" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/tvMasterDb"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/bg_scribble_strip"
                     android:gravity="center"
+                    android:paddingVertical="1.5dp"
                     android:text="0.0 dB"
                     android:textColor="@color/studio_orange"
-                    android:textSize="9sp"
+                    android:textSize="8.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>

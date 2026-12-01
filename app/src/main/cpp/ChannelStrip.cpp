@@ -11,6 +11,8 @@ void ChannelStrip::prepare(float sampleRate) {
     mEq.prepare(mSampleRate);
     mCompressor.prepare(mSampleRate);
     mPresence.prepare(mSampleRate);
+    mSmoothedGain = dbToLinear(mGainDb.load(std::memory_order_relaxed));
+    mSmoothedFader = dbToLinear(mFaderDb.load(std::memory_order_relaxed));
     reset();
 }
 
@@ -103,13 +105,15 @@ void ChannelStrip::process(float* chL, float* chR,
                            float* reverbBusL, float* reverbBusR,
                            float* delayBusL, float* delayBusR,
                            int32_t numFrames,
-                           bool anyChannelSolo) noexcept {
+                           bool anyChannelSolo,
+                           bool bypassMonitoringToOutput) noexcept {
     const bool muted = mMute.load(std::memory_order_relaxed) ||
                        (anyChannelSolo && !mSolo.load(std::memory_order_relaxed));
 
     const float targetGain = dbToLinear(mGainDb.load(std::memory_order_relaxed));
     const float phaseSign = mPhaseInvert.load(std::memory_order_relaxed) ? -1.0f : 1.0f;
     const float targetFader = muted ? 0.0f : dbToLinear(mFaderDb.load(std::memory_order_relaxed));
+    const float outputGate = bypassMonitoringToOutput ? 0.0f : 1.0f;
 
     // Constant Power Panning: pan in [-1..+1] -> theta in [0..PI/2]
     const float panNorm = (mPan.load(std::memory_order_relaxed) + 1.0f) * 0.5f;
@@ -153,17 +157,19 @@ void ChannelStrip::process(float* chL, float* chR,
         const float postFaderL = pannedL * mSmoothedFader;
         const float postFaderR = pannedR * mSmoothedFader;
 
-        masterL[i] += postFaderL;
-        masterR[i] += postFaderR;
+        // If monitoring is auto-bypassed (e.g., speaker active without headset),
+        // keep VU meter live while preventing acoustic feedback into Master/Aux speaker output.
+        masterL[i] += postFaderL * outputGate;
+        masterR[i] += postFaderR * outputGate;
 
-        const float auxSrcL = preFader ? (muted ? 0.0f : pannedL) : postFaderL;
-        const float auxSrcR = preFader ? (muted ? 0.0f : pannedR) : postFaderR;
+        const float auxSrcL = (preFader ? (muted ? 0.0f : pannedL) : postFaderL) * outputGate;
+        const float auxSrcR = (preFader ? (muted ? 0.0f : pannedR) : postFaderR) * outputGate;
 
-        if (revSend > 0.001f) {
+        if (revSend > 0.001f && outputGate > 0.0f) {
             reverbBusL[i] += auxSrcL * revSend;
             reverbBusR[i] += auxSrcR * revSend;
         }
-        if (dlySend > 0.001f) {
+        if (dlySend > 0.001f && outputGate > 0.0f) {
             delayBusL[i] += auxSrcL * dlySend;
             delayBusR[i] += auxSrcR * dlySend;
         }

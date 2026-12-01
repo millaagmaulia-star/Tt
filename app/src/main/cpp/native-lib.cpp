@@ -46,6 +46,28 @@ Java_com_rsp_live_AudioEngineBridge_nativePushYoutubeAudio(JNIEnv* env, jobject 
 }
 
 JNIEXPORT void JNICALL
+Java_com_rsp_live_AudioEngineBridge_nativeSetHeadsetConnected(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                              jboolean connected) {
+    engine()->setHeadsetConnected(connected == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_rsp_live_AudioEngineBridge_nativeSetSpeakerMonitorOverride(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                                    jboolean allow) {
+    engine()->setSpeakerMonitorOverride(allow == JNI_TRUE);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_rsp_live_AudioEngineBridge_nativeIsMicMonitoringActive(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return engine()->isMicMonitoringActive() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_rsp_live_AudioEngineBridge_nativeIsFeedbackGuardTriggered(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return engine()->isFeedbackGuardTriggered() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
 Java_com_rsp_live_AudioEngineBridge_nativeSetChannelGainDb(JNIEnv* /*env*/, jobject /*thiz*/,
                                                            jint ch, jfloat gainDb) {
     engine()->getChannel(ch).setGainDb(gainDb);

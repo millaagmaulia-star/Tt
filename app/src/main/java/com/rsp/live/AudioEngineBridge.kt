@@ -32,6 +32,11 @@ object AudioEngineBridge {
 
     external fun nativePushYoutubeAudio(stereoBuffer: FloatArray, numFrames: Int)
 
+    external fun nativeSetHeadsetConnected(connected: Boolean)
+    external fun nativeSetSpeakerMonitorOverride(allow: Boolean)
+    external fun nativeIsMicMonitoringActive(): Boolean
+    external fun nativeIsFeedbackGuardTriggered(): Boolean
+
     external fun nativeSetChannelGainDb(channel: Int, gainDb: Float)
     external fun nativeSetChannelFaderDb(channel: Int, faderDb: Float)
     external fun nativeSetChannelPan(channel: Int, pan: Float)

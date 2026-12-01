@@ -32,7 +32,8 @@ public:
                  float* reverbBusL, float* reverbBusR,
                  float* delayBusL, float* delayBusR,
                  int32_t numFrames,
-                 bool anyChannelSolo) noexcept;
+                 bool anyChannelSolo,
+                 bool bypassMonitoringToOutput = false) noexcept;
 
     // Parameter Setters (Thread-safe atomics)
     void setGainDb(float gainDb) noexcept;

@@ -19,11 +19,14 @@ constexpr int32_t kMaxFramesPerCallback = 2048;
 /**
  * Core Ultra-Low Latency C++ Audio Mixer Engine powered by Google Oboe.
  *
- * Channels:
- *   0 (C1): MIC VOKAL OTG (USB OTG Left/Mono input or Built-in Mic)
- *   1 (C2): MIC TAMU / INSTR (USB OTG Right input or secondary mono mix)
- *   2 (C3): MUSIK YT INTERNAL (Lock-free RingBuffer from AudioPlaybackCapture)
- *   3 (C4): LINE-IN (Auxiliary USB/Line input channel)
+ * Configured for YouTube/Media Co-existence & Anti-Echo Protection:
+ *  - Output Stream: SharingMode::Shared + PerformanceMode::LowLatency + Usage::Game
+ *    (allows WebView YouTube USAGE_MEDIA to play concurrently without blocking).
+ *  - Input Stream: SharingMode::Shared + InputPreset::VoiceCommunication
+ *    (enables Android HAL hardware Acoustic Echo Cancellation - AEC).
+ *  - Auto-Mute Speaker Monitoring: bypasses live mic monitoring to output whenever
+ *    no wired headset / 3.5mm / USB DAC is attached (can be toggled by user).
+ *  - Adaptive Feedback Guard + Brickwall SoftLimiter on Master Bus.
  */
 class AudioEngine : public oboe::AudioStreamDataCallback,
                     public oboe::AudioStreamErrorCallback {
@@ -42,11 +45,26 @@ public:
                                           int32_t numFrames) override;
     void onErrorAfterClose(oboe::AudioStream* oboeStream, oboe::Result error) override;
 
-    // External YouTube Audio Capture push into C3 RingBuffer (called from Kotlin AudioRecord thread)
+    // External YouTube Audio Capture push into C3 RingBuffer
     void pushInternalAudioToChannel3(const float* interleavedStereo, int32_t numFrames) noexcept;
 
     // Channel Access
     ChannelStrip& getChannel(int32_t index);
+
+    // Anti-Feedback & Headset Safety Controls
+    void setHeadsetConnected(bool connected) noexcept {
+        mHeadsetConnected.store(connected, std::memory_order_relaxed);
+    }
+    void setSpeakerMonitorOverride(bool allowSpeakerMonitor) noexcept {
+        mSpeakerMonitorOverride.store(allowSpeakerMonitor, std::memory_order_relaxed);
+    }
+    bool isMicMonitoringActive() const noexcept {
+        return mHeadsetConnected.load(std::memory_order_relaxed) ||
+               mSpeakerMonitorOverride.load(std::memory_order_relaxed);
+    }
+    bool isFeedbackGuardTriggered() const noexcept {
+        return mFeedbackGuardTriggered.load(std::memory_order_relaxed);
+    }
 
     // Master Bus & Aux Controls
     void setMasterFaderDb(float db) noexcept;
@@ -94,6 +112,13 @@ private:
     std::atomic<int32_t> mFramesPerBurst{192};
     std::atomic<int32_t> mInputChannelCount{1};
     std::atomic<bool> mIsExclusiveOutput{false};
+
+    // Anti-Feedback & Speaker Monitoring Safety
+    std::atomic<bool> mHeadsetConnected{false};
+    std::atomic<bool> mSpeakerMonitorOverride{false};
+    std::atomic<bool> mFeedbackGuardTriggered{false};
+    float mFeedbackDuckGain{1.0f};
+    int32_t mConsecutiveHotBlocks{0};
 
     // DSP Components
     std::array<ChannelStrip, kNumChannels> mChannels;
