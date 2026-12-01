@@ -38,7 +38,7 @@ object AudioEngineBridge {
     external fun nativeSetChannelMute(channel: Int, muted: Boolean)
     external fun nativeSetChannelSolo(channel: Int, solo: Boolean)
     external fun nativeSetChannelInsert(channel: Int, slot: Int, enabled: Boolean)
-    external fun nativeSetChannelAuxSend(channel: Int, reverbSend: Float, delaySend: Float)
+    external fun nativeSetChannelAuxSend(channel: Int, reverbSend: Float)
     external fun nativeTuneChannelEffects(
         channel: Int,
         denoiseThreshDb: Float,
@@ -53,17 +53,13 @@ object AudioEngineBridge {
 
     external fun nativeSetMasterFaderDb(db: Float)
     external fun nativeSetSoftLimiter(enabled: Boolean)
-    external fun nativeSetAuxReturns(reverbReturn: Float, delayReturn: Float)
+    external fun nativeSetStudioGlue(enabled: Boolean)
+    external fun nativeSetAuxReverbReturn(reverbReturn: Float)
     external fun nativeSetReverbParams(
         roomSize: Float,
         damping: Float,
         preDelayMs: Float,
         stereoWidth: Float
-    )
-    external fun nativeSetDelayParams(
-        delayTimeMs: Float,
-        feedback: Float,
-        ducking: Float
     )
     external fun nativeSetVocalFxFlags(
         autoTune: Boolean,
@@ -72,11 +68,13 @@ object AudioEngineBridge {
         deepOctave: Boolean,
         megaphone: Boolean
     )
+    external fun nativeSetVocalFxAutoKey(autoKey: Boolean)
     external fun nativeSetVocalFxScale(
         keyRoot: Int,
         scaleMode: Int,
         fxMix: Float
     )
+    external fun nativeGetDetectedKey(): Int
     external fun nativeSetAecInputPreset(enabled: Boolean)
 
     external fun nativeGetVuLevels(outArray: FloatArray)

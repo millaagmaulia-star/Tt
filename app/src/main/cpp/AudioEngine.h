@@ -19,14 +19,14 @@ constexpr int32_t kMaxFramesPerCallback = 2048;
 /**
  * Core Ultra-Low Latency C++ Audio Mixer Engine powered by Google Oboe.
  *
- * Configured for YouTube/Media Co-existence & Anti-Echo Protection:
- *  - Output Stream: SharingMode::Shared + PerformanceMode::LowLatency + Usage::Game
- *    (allows WebView YouTube USAGE_MEDIA to play concurrently without blocking).
- *  - Input Stream: SharingMode::Shared + InputPreset::VoiceCommunication
- *    (enables Android HAL hardware Acoustic Echo Cancellation - AEC).
- *  - Auto-Mute Speaker Monitoring: bypasses live mic monitoring to output whenever
- *    no wired headset / 3.5mm / USB DAC is attached (can be toggled by user).
- *  - Adaptive Feedback Guard + Brickwall SoftLimiter on Master Bus.
+ * Features:
+ *  - SharingMode::Shared + PerformanceMode::LowLatency + Usage::Game (co-exists cleanly with YouTube playback)
+ *  - 4 independent ChannelStrips (C1 Vocal, C2 Guest, C3 YouTube/BGM App, C4 Line-In)
+ *  - Zero-allocation Auto-Key Sync (2048-pt FFT + 12-bin Chromagram on C3)
+ *  - TC-Helicon Vocal FX Processor (Auto Tone, Dual-Voice Super Harmony, Doubler, Octave, Radio)
+ *  - Clean Plate/Hall Stereo Reverb (150Hz HPF, 6500Hz LPF, 25ms Pre-Delay)
+ *  - Studio Glue Mix Bus (-2dB Mid sidechain ducking on C3 + 2.5:1 Glue Compressor)
+ *  - Brickwall Limiter (-0.3 dBFS ceiling)
  */
 class AudioEngine : public oboe::AudioStreamDataCallback,
                     public oboe::AudioStreamErrorCallback {
@@ -39,16 +39,14 @@ public:
     void stop();
     void restartWithDevices(int32_t inputDeviceId, int32_t outputDeviceId);
 
-    // Oboe Data & Error Callbacks
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream* oboeStream,
                                           void* audioData,
                                           int32_t numFrames) override;
     void onErrorAfterClose(oboe::AudioStream* oboeStream, oboe::Result error) override;
 
-    // External YouTube Audio Capture push into C3 RingBuffer
+    // External YouTube / BGM Audio Capture push into C3 RingBuffer
     void pushInternalAudioToChannel3(const float* interleavedStereo, int32_t numFrames) noexcept;
 
-    // Channel Access
     ChannelStrip& getChannel(int32_t index);
 
     // Anti-Feedback & Headset Safety Controls
@@ -73,11 +71,11 @@ public:
     void setSoftLimiterEnabled(bool enabled) noexcept { mSoftLimiter.setEnabled(enabled); }
     bool isSoftLimiterEnabled() const noexcept { return mSoftLimiter.isEnabled(); }
 
+    void setStudioGlueEnabled(bool enabled) noexcept { mStudioGlue.setEnabled(enabled); }
+    bool isStudioGlueEnabled() const noexcept { return mStudioGlue.isEnabled(); }
+
     void setAuxReverbReturn(float amount) noexcept {
         mAuxReverbReturn.store(clampFloat(amount, 0.0f, 1.5f), std::memory_order_relaxed);
-    }
-    void setAuxDelayReturn(float amount) noexcept {
-        mAuxDelayReturn.store(clampFloat(amount, 0.0f, 1.5f), std::memory_order_relaxed);
     }
     void setReverbParams(float roomSize, float damping, float preDelayMs, float stereoWidth) noexcept {
         mReverb.setRoomSize(roomSize);
@@ -85,23 +83,25 @@ public:
         mReverb.setPreDelayMs(preDelayMs);
         mReverb.setStereoWidth(stereoWidth);
     }
-    void setDelayParams(float delayTimeMs, float feedback, float ducking) noexcept {
-        mDelay.setParams(delayTimeMs, feedback, ducking);
-    }
     void setAecInputPresetEnabled(bool enabled);
     bool isAecInputPresetEnabled() const noexcept {
         return mUseAecInputPreset.load(std::memory_order_relaxed);
     }
     float getAuxReverbReturn() const noexcept { return mAuxReverbReturn.load(std::memory_order_relaxed); }
-    float getAuxDelayReturn() const noexcept { return mAuxDelayReturn.load(std::memory_order_relaxed); }
 
-    // TC-Helicon Vocal FX Pads (C1 Lead Mic)
+    // TC-Helicon Vocal FX Pads & Auto-Key Sync
     void setVocalFxFlags(bool autoTune, bool superHarmony, bool doubler,
                          bool deepOctave, bool megaphone) noexcept {
         mVocalFx.setFlags(autoTune, superHarmony, doubler, deepOctave, megaphone);
     }
+    void setVocalFxAutoKey(bool autoKey) noexcept {
+        mVocalFx.setAutoKeyEnabled(autoKey);
+    }
     void setVocalFxScale(int32_t keyRoot, int32_t scaleMode, float fxMix) noexcept {
         mVocalFx.setMusicalScale(keyRoot, scaleMode, fxMix);
+    }
+    int32_t getDetectedKeyCode() const noexcept {
+        return mAutoKeyDetector.getDetectedKeyCode();
     }
 
     // VU Meters (returns 6 floats: C1, C2, C3, C4, MasterL, MasterR)
@@ -143,8 +143,9 @@ private:
     // DSP Components
     std::array<ChannelStrip, kNumChannels> mChannels;
     TcVocalFxProcessor mVocalFx;
+    AutoKeyDetector mAutoKeyDetector;
     StereoReverb mReverb;
-    StereoDelay mDelay;
+    StudioGlueBus mStudioGlue;
     SoftLimiter mSoftLimiter;
 
     // Lock-free RingBuffer for Channel 3 (Internal YouTube Audio)
@@ -160,19 +161,24 @@ private:
     std::array<float, kMaxFramesPerCallback> mCh3R{};
     std::array<float, kMaxFramesPerCallback> mCh4L{};
     std::array<float, kMaxFramesPerCallback> mCh4R{};
+
+    std::array<float, kMaxFramesPerCallback> mVocalBusL{};
+    std::array<float, kMaxFramesPerCallback> mVocalBusR{};
+    std::array<float, kMaxFramesPerCallback> mBgmBusL{};
+    std::array<float, kMaxFramesPerCallback> mBgmBusR{};
+    std::array<float, kMaxFramesPerCallback> mOtherBusL{};
+    std::array<float, kMaxFramesPerCallback> mOtherBusR{};
+
     std::array<float, kMaxFramesPerCallback> mMasterL{};
     std::array<float, kMaxFramesPerCallback> mMasterR{};
     std::array<float, kMaxFramesPerCallback> mReverbInL{};
     std::array<float, kMaxFramesPerCallback> mReverbInR{};
-    std::array<float, kMaxFramesPerCallback> mDelayInL{};
-    std::array<float, kMaxFramesPerCallback> mDelayInR{};
     std::array<float, kMaxFramesPerCallback> mAuxOutL{};
     std::array<float, kMaxFramesPerCallback> mAuxOutR{};
 
     // Master Controls & VU
     std::atomic<float> mMasterFaderDb{0.0f};
     std::atomic<float> mAuxReverbReturn{0.85f};
-    std::atomic<float> mAuxDelayReturn{0.65f};
     float mSmoothedMasterFader{1.0f};
     float mMasterPeakL{0.0f};
     float mMasterPeakR{0.0f};

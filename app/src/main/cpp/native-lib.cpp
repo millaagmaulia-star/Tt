@@ -117,10 +117,8 @@ Java_com_rsp_live_AudioEngineBridge_nativeSetChannelInsert(JNIEnv* /*env*/, jobj
 
 JNIEXPORT void JNICALL
 Java_com_rsp_live_AudioEngineBridge_nativeSetChannelAuxSend(JNIEnv* /*env*/, jobject /*thiz*/,
-                                                            jint ch, jfloat reverbSend, jfloat delaySend) {
-    auto& strip = engine()->getChannel(ch);
-    strip.setReverbSend(reverbSend);
-    strip.setDelaySend(delaySend);
+                                                            jint ch, jfloat reverbSend) {
+    engine()->getChannel(ch).setReverbSend(reverbSend);
 }
 
 JNIEXPORT void JNICALL
@@ -149,10 +147,15 @@ Java_com_rsp_live_AudioEngineBridge_nativeSetSoftLimiter(JNIEnv* /*env*/, jobjec
 }
 
 JNIEXPORT void JNICALL
-Java_com_rsp_live_AudioEngineBridge_nativeSetAuxReturns(JNIEnv* /*env*/, jobject /*thiz*/,
-                                                        jfloat reverbReturn, jfloat delayReturn) {
+Java_com_rsp_live_AudioEngineBridge_nativeSetStudioGlue(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                        jboolean enabled) {
+    engine()->setStudioGlueEnabled(enabled == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_rsp_live_AudioEngineBridge_nativeSetAuxReverbReturn(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                             jfloat reverbReturn) {
     engine()->setAuxReverbReturn(reverbReturn);
-    engine()->setAuxDelayReturn(delayReturn);
 }
 
 JNIEXPORT void JNICALL
@@ -160,13 +163,6 @@ Java_com_rsp_live_AudioEngineBridge_nativeSetReverbParams(JNIEnv* /*env*/, jobje
                                                           jfloat roomSize, jfloat damping,
                                                           jfloat preDelayMs, jfloat stereoWidth) {
     engine()->setReverbParams(roomSize, damping, preDelayMs, stereoWidth);
-}
-
-JNIEXPORT void JNICALL
-Java_com_rsp_live_AudioEngineBridge_nativeSetDelayParams(JNIEnv* /*env*/, jobject /*thiz*/,
-                                                         jfloat delayTimeMs, jfloat feedback,
-                                                         jfloat ducking) {
-    engine()->setDelayParams(delayTimeMs, feedback, ducking);
 }
 
 JNIEXPORT void JNICALL
@@ -190,10 +186,21 @@ Java_com_rsp_live_AudioEngineBridge_nativeSetVocalFxFlags(JNIEnv* /*env*/, jobje
 }
 
 JNIEXPORT void JNICALL
+Java_com_rsp_live_AudioEngineBridge_nativeSetVocalFxAutoKey(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                            jboolean autoKey) {
+    engine()->setVocalFxAutoKey(autoKey == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
 Java_com_rsp_live_AudioEngineBridge_nativeSetVocalFxScale(JNIEnv* /*env*/, jobject /*thiz*/,
                                                           jint keyRoot, jint scaleMode,
                                                           jfloat fxMix) {
     engine()->setVocalFxScale(keyRoot, scaleMode, fxMix);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_rsp_live_AudioEngineBridge_nativeGetDetectedKey(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return engine()->getDetectedKeyCode();
 }
 
 JNIEXPORT void JNICALL

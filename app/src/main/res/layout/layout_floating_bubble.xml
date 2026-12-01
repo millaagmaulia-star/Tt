@@ -17,7 +17,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="rsp"
-            android:textColor="@color/studio_cyan"
+            android:textColor="@color/ch_c1_blue"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -26,7 +26,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="LIVE"
-            android:textColor="@color/studio_green"
+            android:textColor="@color/ch_c2_green"
             android:textSize="7.5sp"
             android:textStyle="bold" />
     </LinearLayout>

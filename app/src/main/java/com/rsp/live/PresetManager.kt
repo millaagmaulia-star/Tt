@@ -20,15 +20,14 @@ data class ChannelState(
     var muted: Boolean = false,
     var solo: Boolean = false,
     var insertDenoise: Boolean = false,
-    var insertEq: Boolean = false,
+    var insertEq: Boolean = true,
     var insertComp: Boolean = false,
     var insertPresence: Boolean = false,
     var reverbSend: Float = 0f,
-    var delaySend: Float = 0f,
     var denoiseThreshDb: Float = -44f,
-    var eqLowDb: Float = 1.5f,
-    var eqMidDb: Float = -1.0f,
-    var eqHighDb: Float = 2.5f,
+    var eqLowDb: Float = 0.0f,
+    var eqMidDb: Float = 0.0f,
+    var eqHighDb: Float = 0.0f,
     var compThreshDb: Float = -18f,
     var compRatio: Float = 3.5f,
     var compMakeupDb: Float = 3.0f,
@@ -37,29 +36,28 @@ data class ChannelState(
 
 data class MixerProjectState(
     var presetName: String = PresetManager.PRESET_KARAOKE_CLEAR,
+    var currentVideoId: String = "M7lc1UVf-VE",
     var masterFaderDb: Float = 0f,
     var softLimiterEnabled: Boolean = true,
+    var studioGlueEnabled: Boolean = true,
     var auxReverbReturn: Float = 0.85f,
-    var auxDelayReturn: Float = 0.65f,
     var reverbRoomSize: Float = 0.72f,
-    var reverbDamping: Float = 0.38f,
-    var reverbPreDelayMs: Float = 24.0f,
-    var reverbStereoWidth: Float = 1.65f,
-    var delayTimeMs: Float = 310f,
-    var delayFeedback: Float = 0.34f,
-    var delayDucking: Float = 0.55f,
+    var reverbDamping: Float = 0.36f,
+    var reverbPreDelayMs: Float = 25.0f,
+    var reverbStereoWidth: Float = 1.60f,
     var fxAutoTune: Boolean = false,
     var fxSuperHarmony: Boolean = false,
     var fxDoubler: Boolean = false,
     var fxDeepOctave: Boolean = false,
     var fxMegaphone: Boolean = false,
+    var fxAutoKey: Boolean = true,
     var fxKeyRoot: Int = 0,
     var fxScaleMode: Int = 0,
     var fxMix: Float = 0.72f,
     val channels: MutableList<ChannelState> = mutableListOf(
         ChannelState(
             index = 0,
-            name = "C1 MIC VOKAL OTG",
+            name = "C1 MIC VOKAL",
             gainDb = 4f,
             faderDb = 0f,
             pan = 0f,
@@ -69,11 +67,13 @@ data class MixerProjectState(
             insertComp = true,
             insertPresence = true,
             reverbSend = 0.38f,
-            delaySend = 0.18f
+            eqLowDb = 1.0f,
+            eqMidDb = -1.0f,
+            eqHighDb = 2.5f
         ),
         ChannelState(
             index = 1,
-            name = "C2 MIC TAMU/INSTR",
+            name = "C2 MIC TAMU",
             gainDb = 2f,
             faderDb = -2f,
             pan = 0f,
@@ -83,7 +83,9 @@ data class MixerProjectState(
             insertComp = false,
             insertPresence = false,
             reverbSend = 0.22f,
-            delaySend = 0.08f
+            eqLowDb = 0.5f,
+            eqMidDb = 0.0f,
+            eqHighDb = 1.5f
         ),
         ChannelState(
             index = 2,
@@ -93,11 +95,13 @@ data class MixerProjectState(
             pan = 0f,
             hpfEnabled = false,
             insertDenoise = false,
-            insertEq = false,
+            insertEq = true,
             insertComp = false,
             insertPresence = false,
             reverbSend = 0.0f,
-            delaySend = 0.0f
+            eqLowDb = 0.0f,
+            eqMidDb = 0.0f,
+            eqHighDb = 0.0f
         ),
         ChannelState(
             index = 3,
@@ -107,18 +111,20 @@ data class MixerProjectState(
             pan = 0f,
             hpfEnabled = false,
             insertDenoise = false,
-            insertEq = false,
+            insertEq = true,
             insertComp = false,
             insertPresence = false,
             reverbSend = 0.05f,
-            delaySend = 0.0f
+            eqLowDb = 0.0f,
+            eqMidDb = 0.0f,
+            eqHighDb = 0.0f
         )
     )
 )
 
 /**
- * Manages studio DSP presets ("Karaoke Clear", "Warm Studio", "Live Pop"),
- * stereo reverb spatial parameters (Center Mic + Wide L/R Reverb), and JSON project persistence.
+ * Manages studio DSP presets, 3-band EQ states, Auto-Key Sync, Studio Glue Bus,
+ * Clean Plate/Hall Reverb parameters, and JSON project persistence.
  */
 object PresetManager {
 
@@ -162,6 +168,13 @@ object PresetManager {
         stateListeners.toList().forEach { it.invoke() }
     }
 
+    fun formatDetectedKeyLabel(keyCode: Int): String {
+        if (keyCode < 0) return "--"
+        val root = keyNames.getOrElse(keyCode % 12) { "C" }
+        val mode = if (keyCode >= 12) "MIN" else "MAJ"
+        return "$root $mode"
+    }
+
     fun applyPreset(presetName: String, state: MixerProjectState) {
         state.presetName = presetName
         val c1 = state.channels[0]
@@ -189,7 +202,6 @@ object PresetManager {
                     compMakeupDb = 3.0f
                     presenceBoostDb = 4.5f
                     reverbSend = 0.40f
-                    delaySend = 0.18f
                 }
                 c2.apply {
                     gainDb = 2.0f
@@ -201,24 +213,22 @@ object PresetManager {
                     insertComp = true
                     insertPresence = false
                     reverbSend = 0.24f
-                    delaySend = 0.10f
                 }
                 c3.apply {
                     faderDb = -4.0f
-                    insertEq = false
+                    insertEq = true
+                    eqLowDb = 0.0f
+                    eqMidDb = 0.0f
+                    eqHighDb = 0.0f
                     reverbSend = 0.0f
-                    delaySend = 0.0f
                 }
                 state.auxReverbReturn = 0.88f
-                state.auxDelayReturn = 0.60f
                 state.reverbRoomSize = 0.72f
                 state.reverbDamping = 0.36f
-                state.reverbPreDelayMs = 24f
-                state.reverbStereoWidth = 1.65f
-                state.delayTimeMs = 310f
-                state.delayFeedback = 0.34f
-                state.delayDucking = 0.58f
+                state.reverbPreDelayMs = 25f
+                state.reverbStereoWidth = 1.60f
                 state.softLimiterEnabled = true
+                state.studioGlueEnabled = true
             }
 
             PRESET_WARM_STUDIO -> {
@@ -240,7 +250,6 @@ object PresetManager {
                     compMakeupDb = 2.5f
                     presenceBoostDb = 2.2f
                     reverbSend = 0.48f
-                    delaySend = 0.12f
                 }
                 c2.apply {
                     gainDb = 1.5f
@@ -252,7 +261,6 @@ object PresetManager {
                     insertComp = false
                     insertPresence = false
                     reverbSend = 0.28f
-                    delaySend = 0.06f
                 }
                 c3.apply {
                     faderDb = -5.0f
@@ -262,15 +270,12 @@ object PresetManager {
                     eqHighDb = 0.5f
                 }
                 state.auxReverbReturn = 0.96f
-                state.auxDelayReturn = 0.45f
                 state.reverbRoomSize = 0.80f
-                state.reverbDamping = 0.52f
-                state.reverbPreDelayMs = 28f
-                state.reverbStereoWidth = 1.75f
-                state.delayTimeMs = 340f
-                state.delayFeedback = 0.28f
-                state.delayDucking = 0.65f
+                state.reverbDamping = 0.48f
+                state.reverbPreDelayMs = 25f
+                state.reverbStereoWidth = 1.72f
                 state.softLimiterEnabled = true
+                state.studioGlueEnabled = true
             }
 
             PRESET_LIVE_POP -> {
@@ -292,7 +297,6 @@ object PresetManager {
                     compMakeupDb = 4.5f
                     presenceBoostDb = 5.5f
                     reverbSend = 0.34f
-                    delaySend = 0.26f
                 }
                 c2.apply {
                     gainDb = 3.0f
@@ -304,7 +308,6 @@ object PresetManager {
                     insertComp = true
                     insertPresence = true
                     reverbSend = 0.24f
-                    delaySend = 0.16f
                 }
                 c3.apply {
                     faderDb = -2.5f
@@ -315,15 +318,12 @@ object PresetManager {
                 }
                 c4.faderDb = -4.0f
                 state.auxReverbReturn = 0.82f
-                state.auxDelayReturn = 0.78f
                 state.reverbRoomSize = 0.65f
-                state.reverbDamping = 0.28f
-                state.reverbPreDelayMs = 18f
+                state.reverbDamping = 0.30f
+                state.reverbPreDelayMs = 25f
                 state.reverbStereoWidth = 1.55f
-                state.delayTimeMs = 275f
-                state.delayFeedback = 0.38f
-                state.delayDucking = 0.50f
                 state.softLimiterEnabled = true
+                state.studioGlueEnabled = true
             }
         }
 
@@ -344,7 +344,7 @@ object PresetManager {
             AudioEngineBridge.nativeSetChannelInsert(idx, AudioEngineBridge.SLOT_EQ, ch.insertEq)
             AudioEngineBridge.nativeSetChannelInsert(idx, AudioEngineBridge.SLOT_COMP, ch.insertComp)
             AudioEngineBridge.nativeSetChannelInsert(idx, AudioEngineBridge.SLOT_PRESENCE, ch.insertPresence)
-            AudioEngineBridge.nativeSetChannelAuxSend(idx, ch.reverbSend, ch.delaySend)
+            AudioEngineBridge.nativeSetChannelAuxSend(idx, ch.reverbSend)
             AudioEngineBridge.nativeTuneChannelEffects(
                 idx,
                 ch.denoiseThreshDb,
@@ -359,17 +359,13 @@ object PresetManager {
         }
         AudioEngineBridge.nativeSetMasterFaderDb(state.masterFaderDb)
         AudioEngineBridge.nativeSetSoftLimiter(state.softLimiterEnabled)
-        AudioEngineBridge.nativeSetAuxReturns(state.auxReverbReturn, state.auxDelayReturn)
+        AudioEngineBridge.nativeSetStudioGlue(state.studioGlueEnabled)
+        AudioEngineBridge.nativeSetAuxReverbReturn(state.auxReverbReturn)
         AudioEngineBridge.nativeSetReverbParams(
             state.reverbRoomSize,
             state.reverbDamping,
             state.reverbPreDelayMs,
             state.reverbStereoWidth
-        )
-        AudioEngineBridge.nativeSetDelayParams(
-            state.delayTimeMs,
-            state.delayFeedback,
-            state.delayDucking
         )
         AudioEngineBridge.nativeSetVocalFxFlags(
             state.fxAutoTune,
@@ -378,6 +374,7 @@ object PresetManager {
             state.fxDeepOctave,
             state.fxMegaphone
         )
+        AudioEngineBridge.nativeSetVocalFxAutoKey(state.fxAutoKey)
         AudioEngineBridge.nativeSetVocalFxScale(
             state.fxKeyRoot,
             state.fxScaleMode,
@@ -388,25 +385,24 @@ object PresetManager {
     fun toJson(state: MixerProjectState): JSONObject {
         val root = JSONObject()
         root.put("app", "rsp/live")
-        root.put("version", 3)
+        root.put("version", 4)
         root.put("savedAt", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date()))
         root.put("presetName", state.presetName)
+        root.put("currentVideoId", state.currentVideoId)
         root.put("masterFaderDb", state.masterFaderDb.toDouble())
         root.put("softLimiterEnabled", state.softLimiterEnabled)
+        root.put("studioGlueEnabled", state.studioGlueEnabled)
         root.put("auxReverbReturn", state.auxReverbReturn.toDouble())
-        root.put("auxDelayReturn", state.auxDelayReturn.toDouble())
         root.put("reverbRoomSize", state.reverbRoomSize.toDouble())
         root.put("reverbDamping", state.reverbDamping.toDouble())
         root.put("reverbPreDelayMs", state.reverbPreDelayMs.toDouble())
         root.put("reverbStereoWidth", state.reverbStereoWidth.toDouble())
-        root.put("delayTimeMs", state.delayTimeMs.toDouble())
-        root.put("delayFeedback", state.delayFeedback.toDouble())
-        root.put("delayDucking", state.delayDucking.toDouble())
         root.put("fxAutoTune", state.fxAutoTune)
         root.put("fxSuperHarmony", state.fxSuperHarmony)
         root.put("fxDoubler", state.fxDoubler)
         root.put("fxDeepOctave", state.fxDeepOctave)
         root.put("fxMegaphone", state.fxMegaphone)
+        root.put("fxAutoKey", state.fxAutoKey)
         root.put("fxKeyRoot", state.fxKeyRoot)
         root.put("fxScaleMode", state.fxScaleMode)
         root.put("fxMix", state.fxMix.toDouble())
@@ -428,7 +424,6 @@ object PresetManager {
                 put("insertComp", ch.insertComp)
                 put("insertPresence", ch.insertPresence)
                 put("reverbSend", ch.reverbSend.toDouble())
-                put("delaySend", ch.delaySend.toDouble())
                 put("denoiseThreshDb", ch.denoiseThreshDb.toDouble())
                 put("eqLowDb", ch.eqLowDb.toDouble())
                 put("eqMidDb", ch.eqMidDb.toDouble())
@@ -474,22 +469,21 @@ object PresetManager {
             val obj = JSONObject(latest.readText())
             val state = MixerProjectState(
                 presetName = obj.optString("presetName", PRESET_KARAOKE_CLEAR),
+                currentVideoId = obj.optString("currentVideoId", "M7lc1UVf-VE"),
                 masterFaderDb = obj.optDouble("masterFaderDb", 0.0).toFloat(),
                 softLimiterEnabled = obj.optBoolean("softLimiterEnabled", true),
+                studioGlueEnabled = obj.optBoolean("studioGlueEnabled", true),
                 auxReverbReturn = obj.optDouble("auxReverbReturn", 0.85).toFloat(),
-                auxDelayReturn = obj.optDouble("auxDelayReturn", 0.65).toFloat(),
                 reverbRoomSize = obj.optDouble("reverbRoomSize", 0.72).toFloat(),
-                reverbDamping = obj.optDouble("reverbDamping", 0.38).toFloat(),
-                reverbPreDelayMs = obj.optDouble("reverbPreDelayMs", 24.0).toFloat(),
-                reverbStereoWidth = obj.optDouble("reverbStereoWidth", 1.65).toFloat(),
-                delayTimeMs = obj.optDouble("delayTimeMs", 310.0).toFloat(),
-                delayFeedback = obj.optDouble("delayFeedback", 0.34).toFloat(),
-                delayDucking = obj.optDouble("delayDucking", 0.55).toFloat(),
+                reverbDamping = obj.optDouble("reverbDamping", 0.36).toFloat(),
+                reverbPreDelayMs = obj.optDouble("reverbPreDelayMs", 25.0).toFloat(),
+                reverbStereoWidth = obj.optDouble("reverbStereoWidth", 1.60).toFloat(),
                 fxAutoTune = obj.optBoolean("fxAutoTune", false),
                 fxSuperHarmony = obj.optBoolean("fxSuperHarmony", false),
                 fxDoubler = obj.optBoolean("fxDoubler", false),
                 fxDeepOctave = obj.optBoolean("fxDeepOctave", false),
                 fxMegaphone = obj.optBoolean("fxMegaphone", false),
+                fxAutoKey = obj.optBoolean("fxAutoKey", true),
                 fxKeyRoot = obj.optInt("fxKeyRoot", 0),
                 fxScaleMode = obj.optInt("fxScaleMode", 0),
                 fxMix = obj.optDouble("fxMix", 0.72).toFloat()
@@ -504,20 +498,19 @@ object PresetManager {
                         gainDb = c.optDouble("gainDb", 0.0).toFloat(),
                         faderDb = c.optDouble("faderDb", 0.0).toFloat(),
                         pan = c.optDouble("pan", 0.0).toFloat(),
-                        hpfEnabled = c.optBoolean("hpfEnabled", false),
+                        hpfEnabled = c.optBoolean("hpfEnabled", i < 2),
                         phaseInverted = c.optBoolean("phaseInverted", false),
                         muted = c.optBoolean("muted", false),
                         solo = c.optBoolean("solo", false),
-                        insertDenoise = c.optBoolean("insertDenoise", false),
-                        insertEq = c.optBoolean("insertEq", false),
-                        insertComp = c.optBoolean("insertComp", false),
-                        insertPresence = c.optBoolean("insertPresence", false),
+                        insertDenoise = c.optBoolean("insertDenoise", i < 2),
+                        insertEq = c.optBoolean("insertEq", true),
+                        insertComp = c.optBoolean("insertComp", i == 0),
+                        insertPresence = c.optBoolean("insertPresence", i == 0),
                         reverbSend = c.optDouble("reverbSend", 0.0).toFloat(),
-                        delaySend = c.optDouble("delaySend", 0.0).toFloat(),
                         denoiseThreshDb = c.optDouble("denoiseThreshDb", -44.0).toFloat(),
-                        eqLowDb = c.optDouble("eqLowDb", 1.5).toFloat(),
-                        eqMidDb = c.optDouble("eqMidDb", -1.0).toFloat(),
-                        eqHighDb = c.optDouble("eqHighDb", 2.5).toFloat(),
+                        eqLowDb = c.optDouble("eqLowDb", 0.0).toFloat(),
+                        eqMidDb = c.optDouble("eqMidDb", 0.0).toFloat(),
+                        eqHighDb = c.optDouble("eqHighDb", 0.0).toFloat(),
                         compThreshDb = c.optDouble("compThreshDb", -18.0).toFloat(),
                         compRatio = c.optDouble("compRatio", 3.5).toFloat(),
                         compMakeupDb = c.optDouble("compMakeupDb", 3.0).toFloat(),

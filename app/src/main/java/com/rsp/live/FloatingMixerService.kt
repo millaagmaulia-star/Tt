@@ -31,9 +31,9 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Floating Overlay Window Service ("Jendela Mengambang") for rsp/live.
- * Allows live vocal FX, mixer faders, and reverb/echo control on top of
- * any karaoke or live-streaming app, with 1-tap HIDE into a draggable 56dp bubble.
+ * Floating Overlay Window Service ("Jendela Mengambang") for rsp/live TC-FX.
+ * Styled in Clean Daylight with 3 quick tabs (VOCAL FX, MIXER, REVERB)
+ * and 1-tap HIDE into a draggable 56dp bubble.
  */
 class FloatingMixerService : Service() {
 
@@ -45,7 +45,7 @@ class FloatingMixerService : Service() {
 
     private var isHiddenToBubble = false
     private var isSyncingUi = false
-    private var activeTab = 0 // 0 = VOCAL FX, 1 = MIXER, 2 = REVERB/ECHO
+    private var activeTab = 0 // 0 = VOCAL FX, 1 = MIXER, 2 = REVERB
 
     // Floating Card UI refs
     private lateinit var tvFloatVuStatus: TextView
@@ -79,10 +79,8 @@ class FloatingMixerService : Service() {
     private lateinit var tvFloatVerbVal: TextView
     private lateinit var seekFloatVerbWidth: SeekBar
     private lateinit var tvFloatVerbWidthVal: TextView
-    private lateinit var seekFloatEchoSend: SeekBar
-    private lateinit var tvFloatEchoVal: TextView
-    private lateinit var seekFloatDucking: SeekBar
-    private lateinit var tvFloatDuckVal: TextView
+    private lateinit var btnFloatStudioGlue: TextView
+    private lateinit var btnFloatLimiter: TextView
 
     // Bubble UI refs
     private lateinit var tvBubbleStatus: TextView
@@ -95,28 +93,32 @@ class FloatingMixerService : Service() {
                 AudioEngineBridge.nativeGetVuLevels(vuBuffer)
                 val micPct = (vuBuffer[0].coerceIn(0f, 1f) * 100f).roundToInt()
                 val ducking = AudioEngineBridge.nativeIsFeedbackGuardTriggered()
+                val s = PresetManager.sharedState
                 if (!isHiddenToBubble && cardView != null) {
                     if (ducking) {
                         tvFloatVuStatus.text = "GUARD: DUCK"
-                        tvFloatVuStatus.setTextColor(0xFFFFB74D.toInt())
+                        tvFloatVuStatus.setTextColor(0xFFD97706.toInt())
                     } else {
-                        tvFloatVuStatus.text = String.format(Locale.US, "C1 %d%% • CENTER+L/R", micPct)
-                        tvFloatVuStatus.setTextColor(0xFF81C784.toInt())
+                        tvFloatVuStatus.text = String.format(Locale.US, "C1 %d%% • LIVE", micPct)
+                        tvFloatVuStatus.setTextColor(0xFF16A34A.toInt())
+                    }
+                    if (s.fxAutoKey) {
+                        val det = AudioEngineBridge.nativeGetDetectedKey()
+                        btnFloatKey.text = "KEY: AUTO (${PresetManager.formatDetectedKeyLabel(det)})"
                     }
                 } else if (isHiddenToBubble && bubbleView != null) {
-                    val s = PresetManager.sharedState
                     val hasFx = s.fxAutoTune || s.fxSuperHarmony || s.fxDoubler || s.fxDeepOctave || s.fxMegaphone
                     tvBubbleStatus.text = if (s.channels[0].muted) "MUTE" else if (hasFx) "FX ON" else "LIVE"
                     tvBubbleStatus.setTextColor(
                         when {
-                            s.channels[0].muted -> 0xFFEF5350.toInt()
-                            hasFx -> 0xFFFFB74D.toInt()
-                            else -> 0xFF81C784.toInt()
+                            s.channels[0].muted -> 0xFFEF4444.toInt()
+                            hasFx -> 0xFF2563EB.toInt()
+                            else -> 0xFF16A34A.toInt()
                         }
                     )
                 }
             }
-            uiHandler.postDelayed(this, 100L)
+            uiHandler.postDelayed(this, 150L)
         }
     }
 
@@ -264,9 +266,9 @@ class FloatingMixerService : Service() {
             val view = LayoutInflater.from(themedCtx).inflate(R.layout.layout_floating_mixer, null)
             val (sw, sh) = screenDimensions()
             val startX = if (::bubbleParams.isInitialized) {
-                bubbleParams.x.coerceIn(dpToPx(4), (sw - dpToPx(320)).coerceAtLeast(dpToPx(4)))
+                bubbleParams.x.coerceIn(dpToPx(4), (sw - dpToPx(324)).coerceAtLeast(dpToPx(4)))
             } else {
-                ((sw - dpToPx(316)) / 2).coerceAtLeast(dpToPx(8))
+                ((sw - dpToPx(320)) / 2).coerceAtLeast(dpToPx(8))
             }
             val startY = if (::bubbleParams.isInitialized) {
                 bubbleParams.y.coerceIn(dpToPx(24), (sh - dpToPx(220)).coerceAtLeast(dpToPx(24)))
@@ -380,10 +382,8 @@ class FloatingMixerService : Service() {
         tvFloatVerbVal = root.findViewById(R.id.tvFloatVerbVal)
         seekFloatVerbWidth = root.findViewById(R.id.seekFloatVerbWidth)
         tvFloatVerbWidthVal = root.findViewById(R.id.tvFloatVerbWidthVal)
-        seekFloatEchoSend = root.findViewById(R.id.seekFloatEchoSend)
-        tvFloatEchoVal = root.findViewById(R.id.tvFloatEchoVal)
-        seekFloatDucking = root.findViewById(R.id.seekFloatDucking)
-        tvFloatDuckVal = root.findViewById(R.id.tvFloatDuckVal)
+        btnFloatStudioGlue = root.findViewById(R.id.btnFloatStudioGlue)
+        btnFloatLimiter = root.findViewById(R.id.btnFloatLimiter)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -447,7 +447,6 @@ class FloatingMixerService : Service() {
         tabFloatMix.setOnClickListener { selectTab(1) }
         tabFloatVerb.setOnClickListener { selectTab(2) }
 
-        // Tab 1: TC-Helicon Vocal FX Pads
         padFloatAutoTune.setOnClickListener {
             val s = PresetManager.sharedState
             s.fxAutoTune = !s.fxAutoTune
@@ -485,18 +484,25 @@ class FloatingMixerService : Service() {
 
         btnFloatKey.setOnClickListener {
             val s = PresetManager.sharedState
-            s.fxKeyRoot = (s.fxKeyRoot + 1) % PresetManager.keyNames.size
-            if (s.fxKeyRoot == 0) {
-                s.fxScaleMode = (s.fxScaleMode + 1) % PresetManager.scaleNames.size
+            if (s.fxAutoKey) {
+                s.fxAutoKey = false
+                s.fxKeyRoot = 0
+                s.fxScaleMode = 0
+            } else {
+                s.fxKeyRoot = (s.fxKeyRoot + 1) % PresetManager.keyNames.size
+                if (s.fxKeyRoot == 0) {
+                    s.fxAutoKey = true
+                }
             }
+            AudioEngineBridge.nativeSetVocalFxAutoKey(s.fxAutoKey)
             AudioEngineBridge.nativeSetVocalFxScale(s.fxKeyRoot, s.fxScaleMode, s.fxMix)
             syncUiFromSharedState()
             PresetManager.notifyStateChanged()
         }
         btnFloatKey.setOnLongClickListener {
             val s = PresetManager.sharedState
-            s.fxScaleMode = (s.fxScaleMode + 1) % PresetManager.scaleNames.size
-            AudioEngineBridge.nativeSetVocalFxScale(s.fxKeyRoot, s.fxScaleMode, s.fxMix)
+            s.fxAutoKey = true
+            AudioEngineBridge.nativeSetVocalFxAutoKey(true)
             syncUiFromSharedState()
             PresetManager.notifyStateChanged()
             true
@@ -515,7 +521,6 @@ class FloatingMixerService : Service() {
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
-        // Tab 2: Compact Mixer
         seekFloatC1.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser || isSyncingUi) return
@@ -575,14 +580,13 @@ class FloatingMixerService : Service() {
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
-        // Tab 3: Reverb & Echo
         seekFloatVerbSend.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser || isSyncingUi) return
                 val c1 = PresetManager.sharedState.channels[0]
                 c1.reverbSend = progress / 100f
                 tvFloatVerbVal.text = "$progress%"
-                AudioEngineBridge.nativeSetChannelAuxSend(0, c1.reverbSend, c1.delaySend)
+                AudioEngineBridge.nativeSetChannelAuxSend(0, c1.reverbSend)
                 PresetManager.notifyStateChanged()
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -607,35 +611,21 @@ class FloatingMixerService : Service() {
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
-        seekFloatEchoSend.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (!fromUser || isSyncingUi) return
-                val c1 = PresetManager.sharedState.channels[0]
-                c1.delaySend = progress / 100f
-                tvFloatEchoVal.text = "$progress%"
-                AudioEngineBridge.nativeSetChannelAuxSend(0, c1.reverbSend, c1.delaySend)
-                PresetManager.notifyStateChanged()
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
+        btnFloatStudioGlue.setOnClickListener {
+            val s = PresetManager.sharedState
+            s.studioGlueEnabled = !s.studioGlueEnabled
+            AudioEngineBridge.nativeSetStudioGlue(s.studioGlueEnabled)
+            syncUiFromSharedState()
+            PresetManager.notifyStateChanged()
+        }
 
-        seekFloatDucking.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (!fromUser || isSyncingUi) return
-                val s = PresetManager.sharedState
-                s.delayDucking = progress / 100f
-                tvFloatDuckVal.text = "$progress%"
-                AudioEngineBridge.nativeSetDelayParams(
-                    s.delayTimeMs,
-                    s.delayFeedback,
-                    s.delayDucking
-                )
-                PresetManager.notifyStateChanged()
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
+        btnFloatLimiter.setOnClickListener {
+            val s = PresetManager.sharedState
+            s.softLimiterEnabled = !s.softLimiterEnabled
+            AudioEngineBridge.nativeSetSoftLimiter(s.softLimiterEnabled)
+            syncUiFromSharedState()
+            PresetManager.notifyStateChanged()
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -710,9 +700,9 @@ class FloatingMixerService : Service() {
         tabFloatMix.isSelected = (tabIdx == 1)
         tabFloatVerb.isSelected = (tabIdx == 2)
 
-        tabFloatFx.setTextColor(if (tabIdx == 0) 0xFF4DD0E1.toInt() else 0xFF9AA4B2.toInt())
-        tabFloatMix.setTextColor(if (tabIdx == 1) 0xFF81C784.toInt() else 0xFF9AA4B2.toInt())
-        tabFloatVerb.setTextColor(if (tabIdx == 2) 0xFFFFB74D.toInt() else 0xFF9AA4B2.toInt())
+        tabFloatFx.setTextColor(if (tabIdx == 0) 0xFF2563EB.toInt() else 0xFF475569.toInt())
+        tabFloatMix.setTextColor(if (tabIdx == 1) 0xFF2563EB.toInt() else 0xFF475569.toInt())
+        tabFloatVerb.setTextColor(if (tabIdx == 2) 0xFF2563EB.toInt() else 0xFF475569.toInt())
     }
 
     private fun syncUiFromSharedState() {
@@ -720,21 +710,26 @@ class FloatingMixerService : Service() {
         isSyncingUi = true
         val s = PresetManager.sharedState
 
-        val keyLabel = PresetManager.keyNames.getOrElse(s.fxKeyRoot) { "C" }
-        val scaleLabel = PresetManager.scaleNames.getOrElse(s.fxScaleMode) { "MAJ" }
-        btnFloatKey.text = "KEY: $keyLabel $scaleLabel"
+        if (s.fxAutoKey) {
+            val det = if (PresetManager.engineStarted) AudioEngineBridge.nativeGetDetectedKey() else -1
+            btnFloatKey.text = "KEY: AUTO (${PresetManager.formatDetectedKeyLabel(det)})"
+        } else {
+            val keyLabel = PresetManager.keyNames.getOrElse(s.fxKeyRoot) { "C" }
+            val scaleLabel = PresetManager.scaleNames.getOrElse(s.fxScaleMode) { "MAJ" }
+            btnFloatKey.text = "KEY: $keyLabel $scaleLabel"
+        }
 
         val mixPct = (s.fxMix * 100f).roundToInt().coerceIn(0, 100)
         seekFloatFxMix.progress = mixPct
         tvFloatFxMix.text = "$mixPct%"
 
         val anyFx = s.fxAutoTune || s.fxSuperHarmony || s.fxDoubler || s.fxDeepOctave || s.fxMegaphone
-        updatePadVisual(padFloatAutoTune, s.fxAutoTune, 0xFF4DD0E1.toInt())
-        updatePadVisual(padFloatHarmony, s.fxSuperHarmony, 0xFF4DD0E1.toInt())
-        updatePadVisual(padFloatDoubler, s.fxDoubler, 0xFF81C784.toInt())
-        updatePadVisual(padFloatOctave, s.fxDeepOctave, 0xFFFFB74D.toInt())
-        updatePadVisual(padFloatMegaphone, s.fxMegaphone, 0xFFFFB74D.toInt())
-        updatePadVisual(padFloatNatural, !anyFx, 0xFF81C784.toInt())
+        updatePadVisual(padFloatAutoTune, s.fxAutoTune)
+        updatePadVisual(padFloatHarmony, s.fxSuperHarmony)
+        updatePadVisual(padFloatDoubler, s.fxDoubler)
+        updatePadVisual(padFloatOctave, s.fxDeepOctave)
+        updatePadVisual(padFloatMegaphone, s.fxMegaphone)
+        updatePadVisual(padFloatNatural, !anyFx)
 
         val c1 = s.channels[0]
         val c2 = s.channels[1]
@@ -756,20 +751,18 @@ class FloatingMixerService : Service() {
         seekFloatVerbWidth.progress = widthPct
         tvFloatVerbWidthVal.text = "$widthPct%"
 
-        val echoPct = (c1.delaySend * 100f).roundToInt().coerceIn(0, 100)
-        seekFloatEchoSend.progress = echoPct
-        tvFloatEchoVal.text = "$echoPct%"
+        btnFloatStudioGlue.isSelected = s.studioGlueEnabled
+        btnFloatStudioGlue.setTextColor(if (s.studioGlueEnabled) 0xFF16A34A.toInt() else 0xFF64748B.toInt())
 
-        val duckPct = (s.delayDucking * 100f).roundToInt().coerceIn(0, 85)
-        seekFloatDucking.progress = duckPct
-        tvFloatDuckVal.text = "$duckPct%"
+        btnFloatLimiter.isSelected = s.softLimiterEnabled
+        btnFloatLimiter.setTextColor(if (s.softLimiterEnabled) 0xFF2563EB.toInt() else 0xFF64748B.toInt())
 
         isSyncingUi = false
     }
 
-    private fun updatePadVisual(view: TextView, active: Boolean, activeColor: Int) {
+    private fun updatePadVisual(view: TextView, active: Boolean) {
         view.isSelected = active
-        view.setTextColor(if (active) activeColor else 0xFF9AA4B2.toInt())
+        view.setTextColor(if (active) 0xFFFFFFFF.toInt() else 0xFF0F172A.toInt())
     }
 
     private fun formatShortDb(db: Float): String {

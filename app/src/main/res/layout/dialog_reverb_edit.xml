@@ -2,15 +2,15 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#151820">
+    android:background="@color/daylight_bg">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/bg_studio_panel"
         android:orientation="vertical"
         android:padding="14dp">
 
-        <!-- Header -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -21,8 +21,8 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="STEREO REVERB &amp; MIC SPATIAL EDITOR"
-                android:textColor="@color/studio_cyan"
+                android:text="STUDIO PLATE / HALL REVERB"
+                android:textColor="@color/ch_c1_blue"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
@@ -34,7 +34,7 @@
                 android:gravity="center"
                 android:paddingHorizontal="10dp"
                 android:text="CENTER MIC C1"
-                android:textColor="@color/studio_green"
+                android:textColor="@color/ch_c2_green"
                 android:textSize="9.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -43,11 +43,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Dry Mic C1 tetap tajam di tengah (Center), ekor Reverb melebar ke Kanan &amp; Kiri."
-            android:textColor="@color/studio_text_secondary"
+            android:text="Clean Plate/Hall Stereo Reverb • 150Hz HPF • 6.5kHz LPF • 25ms Pre-Delay agar vokal center tetap jernih."
+            android:textColor="@color/daylight_text_secondary"
             android:textSize="10.5sp" />
 
-        <!-- Quick Character Presets -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="30dp"
@@ -62,8 +61,8 @@
                 android:layout_weight="1"
                 android:background="@drawable/bg_pill_cyan"
                 android:gravity="center"
-                android:text="CENTER + WIDE L/R"
-                android:textColor="@color/studio_cyan"
+                android:text="CENTER + WIDE"
+                android:textColor="@color/ch_c1_blue"
                 android:textSize="9sp"
                 android:textStyle="bold" />
 
@@ -76,7 +75,7 @@
                 android:background="@drawable/bg_pill_cyan"
                 android:gravity="center"
                 android:text="VOCAL PLATE"
-                android:textColor="@color/studio_text_primary"
+                android:textColor="@color/daylight_text_primary"
                 android:textSize="9sp"
                 android:textStyle="bold" />
 
@@ -89,7 +88,7 @@
                 android:background="@drawable/bg_pill_cyan"
                 android:gravity="center"
                 android:text="STUDIO HALL"
-                android:textColor="@color/studio_text_primary"
+                android:textColor="@color/daylight_text_primary"
                 android:textSize="9sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -105,7 +104,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="C1 Mic Vokal Reverb Send"
-                android:textColor="@color/studio_text_primary"
+                android:textColor="@color/daylight_text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
             <TextView
@@ -113,7 +112,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="38%"
-                android:textColor="@color/studio_cyan"
+                android:textColor="@color/ch_c1_blue"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -121,9 +120,7 @@
             android:id="@+id/seekC1VerbSend"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:max="100"
-            android:progressTint="@color/studio_cyan"
-            android:thumbTint="@color/studio_cyan" />
+            android:max="100" />
 
         <!-- C2 Mic Reverb Send -->
         <LinearLayout
@@ -136,7 +133,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="C2 Mic Tamu Reverb Send"
-                android:textColor="@color/studio_text_primary"
+                android:textColor="@color/daylight_text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
             <TextView
@@ -144,7 +141,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="22%"
-                android:textColor="@color/studio_green"
+                android:textColor="@color/ch_c2_green"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -152,11 +149,9 @@
             android:id="@+id/seekC2VerbSend"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:max="100"
-            android:progressTint="@color/studio_green"
-            android:thumbTint="@color/studio_green" />
+            android:max="100" />
 
-        <!-- Stereo Width (L/R Spread) -->
+        <!-- Stereo Width -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -166,16 +161,16 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Stereo Width (Reverb Kanan-Kiri)"
-                android:textColor="@color/studio_text_primary"
+                android:text="Stereo Width (L/R Spread)"
+                android:textColor="@color/daylight_text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/tvEditStereoWidth"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="165% (Wide L/R)"
-                android:textColor="@color/studio_orange"
+                android:text="160% (Wide L/R)"
+                android:textColor="@color/ch_c3_orange"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -183,11 +178,9 @@
             android:id="@+id/seekVerbWidth"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:max="200"
-            android:progressTint="@color/studio_orange"
-            android:thumbTint="@color/studio_orange" />
+            android:max="200" />
 
-        <!-- Pre-Delay (ms) -->
+        <!-- Pre-Delay -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -197,16 +190,16 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Pre-Delay (Pemisah Vokal Center &amp; Reverb)"
-                android:textColor="@color/studio_text_primary"
+                android:text="Pre-Delay (Pemisah Vokal &amp; Reverb)"
+                android:textColor="@color/daylight_text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/tvEditPreDelay"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="24 ms"
-                android:textColor="@color/studio_cyan"
+                android:text="25 ms"
+                android:textColor="@color/ch_c1_blue"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -214,11 +207,9 @@
             android:id="@+id/seekVerbPreDelay"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:max="80"
-            android:progressTint="@color/studio_cyan"
-            android:thumbTint="@color/studio_cyan" />
+            android:max="80" />
 
-        <!-- Room Size / Decay -->
+        <!-- Room Size -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -229,7 +220,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Room Size / Decay"
-                android:textColor="@color/studio_text_primary"
+                android:textColor="@color/daylight_text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
             <TextView
@@ -237,7 +228,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="72%"
-                android:textColor="@color/studio_cyan"
+                android:textColor="@color/ch_c1_blue"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -245,9 +236,7 @@
             android:id="@+id/seekVerbRoom"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:max="75"
-            android:progressTint="@color/studio_cyan"
-            android:thumbTint="@color/studio_cyan" />
+            android:max="75" />
 
         <!-- HF Damping -->
         <LinearLayout
@@ -259,16 +248,16 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="HF Damping (Tone Hangat / Cerah)"
-                android:textColor="@color/studio_text_primary"
+                android:text="HF Damping (Halus &amp; Natural)"
+                android:textColor="@color/daylight_text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/tvEditDamping"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="38%"
-                android:textColor="@color/studio_green"
+                android:text="36%"
+                android:textColor="@color/ch_c2_green"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -276,157 +265,16 @@
             android:id="@+id/seekVerbDamp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:max="80"
-            android:progressTint="@color/studio_green"
-            android:thumbTint="@color/studio_green" />
-
-        <!-- Clean Studio Echo / Delay Section -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginVertical="8dp"
-            android:background="@color/studio_border" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="STUDIO VOCAL ECHO / PING-PONG DELAY"
-            android:textColor="@color/studio_orange"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
-
-        <!-- C1 Mic Echo Send -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="C1 Mic Echo / Delay Send"
-                android:textColor="@color/studio_text_primary"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/tvEditC1DelaySend"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="18%"
-                android:textColor="@color/studio_orange"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-        <SeekBar
-            android:id="@+id/seekC1DelaySend"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:max="100"
-            android:progressTint="@color/studio_orange"
-            android:thumbTint="@color/studio_orange" />
-
-        <!-- Echo Time (ms) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Echo Time (Tempo Pantulan L/R)"
-                android:textColor="@color/studio_text_primary"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/tvEditDelayTime"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="310 ms"
-                android:textColor="@color/studio_orange"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-        <SeekBar
-            android:id="@+id/seekDelayTime"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:max="530"
-            android:progressTint="@color/studio_orange"
-            android:thumbTint="@color/studio_orange" />
-
-        <!-- Echo Feedback (%) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Echo Repeat / Feedback"
-                android:textColor="@color/studio_text_primary"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/tvEditDelayFeedback"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="34%"
-                android:textColor="@color/studio_orange"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-        <SeekBar
-            android:id="@+id/seekDelayFeedback"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:max="68"
-            android:progressTint="@color/studio_orange"
-            android:thumbTint="@color/studio_orange" />
-
-        <!-- Vocal Ducking (%) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Vocal Ducking (Echo Bersih Saat Nyanyi)"
-                android:textColor="@color/studio_text_primary"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/tvEditDelayDucking"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="55%"
-                android:textColor="@color/studio_green"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-        <SeekBar
-            android:id="@+id/seekDelayDucking"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:max="85"
-            android:progressTint="@color/studio_green"
-            android:thumbTint="@color/studio_green" />
+            android:max="80" />
 
         <Button
             android:id="@+id/btnCloseReverbEdit"
             android:layout_width="match_parent"
             android:layout_height="38dp"
             android:layout_marginTop="10dp"
-            android:backgroundTint="@color/studio_cyan"
+            android:backgroundTint="@color/ch_c1_blue"
             android:text="TERAPKAN &amp; TUTUP"
-            android:textColor="@color/studio_bg"
+            android:textColor="@color/white"
             android:textSize="11.5sp"
             android:textStyle="bold" />
     </LinearLayout>

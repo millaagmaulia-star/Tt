@@ -8,9 +8,9 @@ import android.util.AttributeSet
 import android.view.View
 
 /**
- * 60fps Pro Console Segmented LED VU Meter inside a recessed dark glass bezel.
- * 20 high-contrast segments: Green (#81C784), Amber (#FFB74D), Clip Red (#EF5350)
- * with sticky peak-hold LED bar.
+ * Clean Daylight 60fps Segmented LED VU Meter.
+ * 20 segments: Green (#16A34A), Amber (#F59E0B), Clip Red (#EF4444)
+ * with sticky peak-hold bar inside a light recessed frame.
  */
 class VuMeterView @JvmOverloads constructor(
     context: Context,
@@ -42,25 +42,25 @@ class VuMeterView @JvmOverloads constructor(
     private val rect = RectF()
 
     private val housingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF080A0D.toInt()
+        color = 0xFFF1F5F9.toInt()
         style = Paint.Style.FILL
     }
     private val housingBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF282E3A.toInt()
+        color = 0xFFCBD5E1.toInt()
         style = Paint.Style.STROKE
         strokeWidth = 1.2f
     }
     private val unlitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF1A1E26.toInt()
+        color = 0xFFE2E8F0.toInt()
     }
     private val greenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF81C784.toInt()
+        color = 0xFF16A34A.toInt()
     }
     private val orangePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFFB74D.toInt()
+        color = 0xFFF59E0B.toInt()
     }
     private val redPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFEF5350.toInt()
+        color = 0xFFEF4444.toInt()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -71,8 +71,8 @@ class VuMeterView @JvmOverloads constructor(
 
         val density = resources.displayMetrics.density
         rect.set(0f, 0f, w, h)
-        canvas.drawRoundRect(rect, 2.5f * density, 2.5f * density, housingPaint)
-        canvas.drawRoundRect(rect, 2.5f * density, 2.5f * density, housingBorderPaint)
+        canvas.drawRoundRect(rect, 3f * density, 3f * density, housingPaint)
+        canvas.drawRoundRect(rect, 3f * density, 3f * density, housingBorderPaint)
 
         val pad = 1.6f * density
         val innerH = (h - pad * 2f).coerceAtLeast(4f)
@@ -94,7 +94,7 @@ class VuMeterView @JvmOverloads constructor(
                 i >= 11 -> orangePaint
                 else -> greenPaint
             }
-            canvas.drawRoundRect(rect, 1f * density, 1f * density, paint)
+            canvas.drawRoundRect(rect, 1.2f * density, 1.2f * density, paint)
         }
     }
 }

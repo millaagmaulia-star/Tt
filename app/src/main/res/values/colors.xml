@@ -1,16 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="studio_bg">#121417</color>
-    <color name="studio_panel">#1A1D24</color>
-    <color name="studio_panel_elevated">#222630</color>
-    <color name="studio_border">#2D323E</color>
-    <color name="studio_cyan">#4DD0E1</color>
-    <color name="studio_green">#81C784</color>
-    <color name="studio_orange">#FFB74D</color>
-    <color name="studio_red">#EF5350</color>
-    <color name="studio_text_primary">#ECEFF4</color>
-    <color name="studio_text_secondary">#9AA4B2</color>
-    <color name="studio_text_muted">#636D7E</color>
+    <!-- Clean Daylight Theme Palette -->
+    <color name="daylight_bg">#F1F4F9</color>
+    <color name="daylight_card">#FFFFFF</color>
+    <color name="daylight_surface_alt">#F8FAFC</color>
+    <color name="daylight_border">#E2E8F0</color>
+    <color name="daylight_border_strong">#CBD5E1</color>
+
+    <color name="daylight_text_primary">#0F172A</color>
+    <color name="daylight_text_secondary">#475569</color>
+    <color name="daylight_text_muted">#64748B</color>
+
+    <!-- Channel & Master Accents -->
+    <color name="ch_c1_blue">#2563EB</color>
+    <color name="ch_c2_green">#16A34A</color>
+    <color name="ch_c3_orange">#EA580C</color>
+    <color name="ch_c4_purple">#7C3AED</color>
+    <color name="master_slate">#334155</color>
+    <color name="youtube_red">#EF4444</color>
+    <color name="amber_warn">#D97706</color>
+
+    <!-- Backward-compatible semantic aliases -->
+    <color name="studio_bg">#F1F4F9</color>
+    <color name="studio_panel">#FFFFFF</color>
+    <color name="studio_panel_elevated">#F8FAFC</color>
+    <color name="studio_border">#E2E8F0</color>
+    <color name="studio_cyan">#2563EB</color>
+    <color name="studio_green">#16A34A</color>
+    <color name="studio_orange">#EA580C</color>
+    <color name="studio_red">#EF4444</color>
+    <color name="studio_text_primary">#0F172A</color>
+    <color name="studio_text_secondary">#475569</color>
+    <color name="studio_text_muted">#64748B</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 </resources>

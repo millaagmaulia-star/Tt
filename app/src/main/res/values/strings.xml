@@ -3,11 +3,12 @@
     <string name="btn_capture_bgm">BGM -> C3</string>
     <string name="btn_float_mode">FLOAT</string>
     <string name="btn_save_project">SAVE</string>
+    <string name="hint_search_youtube">Cari lagu karaoke...</string>
     <string name="label_vocal_fx_pads">TC VOCAL FX PADS</string>
     <string name="label_master_bus">MASTER</string>
     <string name="label_soft_limiter">LIMITER</string>
+    <string name="label_studio_glue">STUDIO GLUE</string>
     <string name="label_rev_send">REV</string>
-    <string name="label_dly_send">DLY</string>
     <string name="ch1_name">C1 MIC VOKAL</string>
     <string name="ch2_name">C2 MIC TAMU</string>
     <string name="ch3_name">C3 BGM APP</string>
@@ -20,7 +21,7 @@
     <string name="fx_pad_dry">NATURAL</string>
     <string name="notif_channel_name">Audio Mixer &amp; Capture</string>
     <string name="notif_capture_title">rsp/live Audio Mixer Active</string>
-    <string name="notif_capture_text">Menangkap audio aplikasi latar ke Channel 3</string>
+    <string name="notif_capture_text">Menangkap audio YouTube / BGM ke Channel 3</string>
     <string name="notif_float_title">rsp/live Floating Vocal Mixer</string>
     <string name="notif_float_text">Ketuk untuk menampilkan / menyembunyikan mixer mengambang</string>
 </resources>

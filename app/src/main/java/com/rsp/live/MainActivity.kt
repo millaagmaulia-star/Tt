@@ -1,6 +1,7 @@
 package com.rsp.live
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,9 +20,19 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
@@ -34,10 +45,17 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.example.R
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
+import com.rsp.live.ui.EqCurveView
 import com.rsp.live.ui.RotaryKnobView
 import com.rsp.live.ui.VerticalFaderView
 import com.rsp.live.ui.VuMeterView
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
@@ -45,19 +63,13 @@ class MainActivity : AppCompatActivity() {
     private data class StripViews(
         val root: View,
         val tvName: TextView,
+        val ivYoutubeBadge: ImageView,
         val btnDenoise: TextView,
         val btnEq: TextView,
         val btnComp: TextView,
         val btnPresence: TextView,
-        val knobGain: RotaryKnobView,
-        val tvGainVal: TextView,
-        val btnHpf: TextView,
-        val btnPhase: TextView,
         val fader: VerticalFaderView,
         val vuMeter: VuMeterView,
-        val knobPan: RotaryKnobView,
-        val tvPanVal: TextView,
-        val tvFaderDb: TextView,
         val btnMute: TextView,
         val btnSolo: TextView
     )
@@ -68,32 +80,35 @@ class MainActivity : AppCompatActivity() {
         get() = PresetManager.sharedState
 
     private var audioFocusRequest: AudioFocusRequest? = null
+    private val searchExecutor = Executors.newSingleThreadExecutor()
 
-    private lateinit var stripViewsList: List<StripViews>
-    private lateinit var faderMaster: VerticalFaderView
-    private lateinit var vuMasterLeft: VuMeterView
-    private lateinit var vuMasterRight: VuMeterView
-    private lateinit var tvMasterDb: TextView
-    private lateinit var btnSoftLimiter: TextView
-    private lateinit var btnEditReverb: TextView
-    private lateinit var knobAuxReverb: RotaryKnobView
-    private lateinit var knobAuxDelay: RotaryKnobView
-    private lateinit var tvAuxRevVal: TextView
-    private lateinit var tvAuxDlyVal: TextView
-
+    // Header Views
     private lateinit var tvUsbInputStatus: TextView
     private lateinit var tvOutputRouteStatus: TextView
-    private lateinit var tvFeedbackGuard: TextView
     private lateinit var tvLatencyBadge: TextView
     private lateinit var btnCaptureBgm: TextView
     private lateinit var btnFloatMode: TextView
     private lateinit var spinnerPreset: Spinner
     private lateinit var btnSaveProject: TextView
 
-    // TC-Helicon Vocal FX Pad Deck views
+    // YouTube + Transport Views
+    private lateinit var youtubePlayerView: YouTubePlayerView
+    private lateinit var webViewYoutubeFallback: WebView
+    private lateinit var tvYoutubeStatus: TextView
+    private lateinit var btnYoutubeMode: TextView
+    private lateinit var btnReloadYoutube: TextView
+    private lateinit var etYoutubeSearch: EditText
+    private lateinit var btnPlayYoutube: TextView
+    private lateinit var btnYtShuffle: TextView
+    private lateinit var btnYtPrev: TextView
+    private lateinit var btnYtPlayPause: TextView
+    private lateinit var btnYtNext: TextView
+    private lateinit var btnYtRepeat: TextView
+    private lateinit var badgeYtCaptureStatus: TextView
+    private lateinit var tvCurrentTrackTitle: TextView
+
+    // TC Vocal FX Views
     private lateinit var btnFxKeyScale: TextView
-    private lateinit var seekFxMix: SeekBar
-    private lateinit var tvFxMixVal: TextView
     private lateinit var btnFxAutoTune: TextView
     private lateinit var btnFxHarmony: TextView
     private lateinit var btnFxDoubler: TextView
@@ -101,9 +116,36 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnFxMegaphone: TextView
     private lateinit var btnFxNatural: TextView
 
+    // Bottom 5 Mixer Card Views
+    private lateinit var stripViewsList: List<StripViews>
+    private lateinit var faderMaster: VerticalFaderView
+    private lateinit var vuMasterLeft: VuMeterView
+    private lateinit var vuMasterRight: VuMeterView
+    private lateinit var tvMasterDb: TextView
+    private lateinit var btnSoftLimiter: TextView
+    private lateinit var btnStudioGlue: TextView
+    private lateinit var knobAuxReverb: RotaryKnobView
+    private lateinit var tvAuxRevVal: TextView
+
+    // Playback & YouTube state
+    private var activeYouTubePlayer: YouTubePlayer? = null
+    private var youtubePlayerInitialized = false
+    private var useWebViewFallback = false
+    private var isYoutubePlaying = false
+    private var isShuffleEnabled = false
+    private var isRepeatEnabled = false
+
+    private val karaokePlaylist = mutableListOf(
+        KaraokeTrackItem("Acoustic Karaoke Backing Track", "Starter Track", "M7lc1UVf-VE", "YT"),
+        KaraokeTrackItem("Pop Ballad Karaoke Instrumental", "Karaoke Mix", "5qap5aO4i9A", "YT"),
+        KaraokeTrackItem("Live Band Backing Track C Major", "Studio Backing", "jfKfPfyJRdk", "YT")
+    )
+    private var currentPlaylistIdx = 0
+
     private var ignorePresetCallback = true
     private var isSyncingUi = false
     private var pendingStartFloatAfterOverlayGrant = false
+    private var lastAutoKeyPollMs = 0L
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
@@ -123,7 +165,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // 60fps VU Meter & Feedback Guard polling
+    // 60fps VU Meter & Auto-Key Sync polling
     private val vuHandler = Handler(Looper.getMainLooper())
     private val vuBuffer = FloatArray(6)
     private val vuPollRunnable = object : Runnable {
@@ -136,13 +178,20 @@ class MainActivity : AppCompatActivity() {
                 vuMasterLeft.level = vuBuffer[4]
                 vuMasterRight.level = vuBuffer[5]
 
-                val guardTripped = AudioEngineBridge.nativeIsFeedbackGuardTriggered()
-                if (guardTripped) {
-                    tvFeedbackGuard.text = "GUARD: DUCK"
-                    tvFeedbackGuard.setTextColor(0xFFFFB74D.toInt())
-                    tvFeedbackGuard.isSelected = false
-                } else {
-                    updateMicPresetBadge()
+                val now = System.currentTimeMillis()
+                if (now - lastAutoKeyPollMs >= 240L) {
+                    lastAutoKeyPollMs = now
+                    val guardTripped = AudioEngineBridge.nativeIsFeedbackGuardTriggered()
+                    if (guardTripped) {
+                        tvOutputRouteStatus.text = "GUARD: DUCK"
+                        tvOutputRouteStatus.setTextColor(0xFFD97706.toInt())
+                    } else {
+                        updateMonitorBadge()
+                    }
+                    if (projectState.fxAutoKey) {
+                        val detKey = AudioEngineBridge.nativeGetDetectedKey()
+                        btnFxKeyScale.text = "KEY: AUTO (${PresetManager.formatDetectedKeyLabel(detKey)})"
+                    }
                 }
             }
             vuHandler.postDelayed(this, 16L)
@@ -270,6 +319,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        releaseYouTubeViews()
         inflateAndBindLayout()
         refreshHardwareAudioRouting(restartStreams = false)
         updateMicPresetBadge()
@@ -290,6 +340,7 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(root)
 
         bindViews()
+        setupYouTubeAndTransport()
         setupChannelStrips()
         setupMasterBus()
         setupVocalFxPads()
@@ -307,6 +358,9 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         audioManager.mode = AudioManager.MODE_NORMAL
         requestCoexistenceAudioFocus()
+        if (::webViewYoutubeFallback.isInitialized) {
+            webViewYoutubeFallback.onResume()
+        }
         syncUiFromState()
         updateCaptureButtonUi(internalCapturer.isRunning())
         vuHandler.removeCallbacks(vuPollRunnable)
@@ -316,6 +370,9 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         vuHandler.removeCallbacks(vuPollRunnable)
+        if (::webViewYoutubeFallback.isInitialized) {
+            webViewYoutubeFallback.onPause()
+        }
     }
 
     override fun onStop() {
@@ -327,6 +384,8 @@ class MainActivity : AppCompatActivity() {
         PresetManager.isMainActivityAlive = false
         vuHandler.removeCallbacks(vuPollRunnable)
         PresetManager.removeStateListener(sharedStateListener)
+        releaseYouTubeViews()
+        searchExecutor.shutdownNow()
         abandonCoexistenceAudioFocus()
         if (!FloatingMixerService.isRunning) {
             internalCapturer.stopCapture()
@@ -334,6 +393,25 @@ class MainActivity : AppCompatActivity() {
             PresetManager.engineStarted = false
         }
         super.onDestroy()
+    }
+
+    private fun releaseYouTubeViews() {
+        activeYouTubePlayer = null
+        youtubePlayerInitialized = false
+        if (::youtubePlayerView.isInitialized) {
+            try {
+                lifecycle.removeObserver(youtubePlayerView)
+                youtubePlayerView.release()
+            } catch (_: Throwable) {
+            }
+        }
+        if (::webViewYoutubeFallback.isInitialized) {
+            try {
+                webViewYoutubeFallback.stopLoading()
+                webViewYoutubeFallback.destroy()
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun requestCoexistenceAudioFocus() {
@@ -372,27 +450,28 @@ class MainActivity : AppCompatActivity() {
     private fun bindViews() {
         tvUsbInputStatus = findViewById(R.id.tvUsbInputStatus)
         tvOutputRouteStatus = findViewById(R.id.tvOutputRouteStatus)
-        tvFeedbackGuard = findViewById(R.id.tvFeedbackGuard)
         tvLatencyBadge = findViewById(R.id.tvLatencyBadge)
         btnCaptureBgm = findViewById(R.id.btnCaptureBgm)
         btnFloatMode = findViewById(R.id.btnFloatMode)
         spinnerPreset = findViewById(R.id.spinnerPreset)
         btnSaveProject = findViewById(R.id.btnSaveProject)
 
-        faderMaster = findViewById(R.id.faderMaster)
-        vuMasterLeft = findViewById(R.id.vuMasterLeft)
-        vuMasterRight = findViewById(R.id.vuMasterRight)
-        tvMasterDb = findViewById(R.id.tvMasterDb)
-        btnSoftLimiter = findViewById(R.id.btnSoftLimiter)
-        btnEditReverb = findViewById(R.id.btnEditReverb)
-        knobAuxReverb = findViewById(R.id.knobAuxReverb)
-        knobAuxDelay = findViewById(R.id.knobAuxDelay)
-        tvAuxRevVal = findViewById(R.id.tvAuxRevVal)
-        tvAuxDlyVal = findViewById(R.id.tvAuxDlyVal)
+        youtubePlayerView = findViewById(R.id.youtubePlayerView)
+        webViewYoutubeFallback = findViewById(R.id.webViewYoutubeFallback)
+        tvYoutubeStatus = findViewById(R.id.tvYoutubeStatus)
+        btnYoutubeMode = findViewById(R.id.btnYoutubeMode)
+        btnReloadYoutube = findViewById(R.id.btnReloadYoutube)
+        etYoutubeSearch = findViewById(R.id.etYoutubeSearch)
+        btnPlayYoutube = findViewById(R.id.btnPlayYoutube)
+        btnYtShuffle = findViewById(R.id.btnYtShuffle)
+        btnYtPrev = findViewById(R.id.btnYtPrev)
+        btnYtPlayPause = findViewById(R.id.btnYtPlayPause)
+        btnYtNext = findViewById(R.id.btnYtNext)
+        btnYtRepeat = findViewById(R.id.btnYtRepeat)
+        badgeYtCaptureStatus = findViewById(R.id.badgeYtCaptureStatus)
+        tvCurrentTrackTitle = findViewById(R.id.tvCurrentTrackTitle)
 
         btnFxKeyScale = findViewById(R.id.btnFxKeyScale)
-        seekFxMix = findViewById(R.id.seekFxMix)
-        tvFxMixVal = findViewById(R.id.tvFxMixVal)
         btnFxAutoTune = findViewById(R.id.btnFxAutoTune)
         btnFxHarmony = findViewById(R.id.btnFxHarmony)
         btnFxDoubler = findViewById(R.id.btnFxDoubler)
@@ -400,37 +479,354 @@ class MainActivity : AppCompatActivity() {
         btnFxMegaphone = findViewById(R.id.btnFxMegaphone)
         btnFxNatural = findViewById(R.id.btnFxNatural)
 
+        faderMaster = findViewById(R.id.faderMaster)
+        vuMasterLeft = findViewById(R.id.vuMasterLeft)
+        vuMasterRight = findViewById(R.id.vuMasterRight)
+        tvMasterDb = findViewById(R.id.tvMasterDb)
+        btnSoftLimiter = findViewById(R.id.btnSoftLimiter)
+        btnStudioGlue = findViewById(R.id.btnStudioGlue)
+        knobAuxReverb = findViewById(R.id.knobAuxReverb)
+        tvAuxRevVal = findViewById(R.id.tvAuxRevVal)
+
         val stripIds = listOf(R.id.stripC1, R.id.stripC2, R.id.stripC3, R.id.stripC4)
         stripViewsList = stripIds.map { id ->
             val root = findViewById<View>(id)
             StripViews(
                 root = root,
                 tvName = root.findViewById(R.id.tvChannelName),
+                ivYoutubeBadge = root.findViewById(R.id.ivYoutubeBadge),
                 btnDenoise = root.findViewById(R.id.btnInsertDenoise),
                 btnEq = root.findViewById(R.id.btnInsertEq),
                 btnComp = root.findViewById(R.id.btnInsertComp),
                 btnPresence = root.findViewById(R.id.btnInsertPresence),
-                knobGain = root.findViewById(R.id.knobGain),
-                tvGainVal = root.findViewById(R.id.tvGainValue),
-                btnHpf = root.findViewById(R.id.btnHpf),
-                btnPhase = root.findViewById(R.id.btnPhase),
                 fader = root.findViewById(R.id.faderChannel),
                 vuMeter = root.findViewById(R.id.vuMeterChannel),
-                knobPan = root.findViewById(R.id.knobPan),
-                tvPanVal = root.findViewById(R.id.tvPanValue),
-                tvFaderDb = root.findViewById(R.id.tvFaderDb),
                 btnMute = root.findViewById(R.id.btnMute),
                 btnSolo = root.findViewById(R.id.btnSolo)
             )
         }
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupYouTubeAndTransport() {
+        val cookieMgr = CookieManager.getInstance()
+        cookieMgr.setAcceptCookie(true)
+        cookieMgr.setAcceptThirdPartyCookies(webViewYoutubeFallback, true)
+
+        webViewYoutubeFallback.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            userAgentString =
+                "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+        }
+        webViewYoutubeFallback.webChromeClient = WebChromeClient()
+        webViewYoutubeFallback.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString() ?: return false
+                return !(url.startsWith("http://") || url.startsWith("https://"))
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (useWebViewFallback) {
+                    tvYoutubeStatus.text = "WEB YT"
+                    view?.evaluateJavascript(
+                        "setTimeout(function(){var v=document.querySelector('video');if(v){v.muted=false;v.play();}},600);",
+                        null
+                    )
+                }
+            }
+        }
+
+        lifecycle.addObserver(youtubePlayerView)
+        val iframeOptions = IFramePlayerOptions.Builder(applicationContext)
+            .controls(1)
+            .rel(0)
+            .ivLoadPolicy(3)
+            .build()
+
+        if (!youtubePlayerInitialized) {
+            youtubePlayerInitialized = true
+            youtubePlayerView.initialize(object : AbstractYouTubePlayerListener() {
+                override fun onReady(youTubePlayer: YouTubePlayer) {
+                    activeYouTubePlayer = youTubePlayer
+                    tvYoutubeStatus.text = "EMBED OK"
+                    if (!useWebViewFallback) {
+                        youTubePlayer.cueVideo(projectState.currentVideoId, 0f)
+                    }
+                }
+
+                override fun onStateChange(
+                    youTubePlayer: YouTubePlayer,
+                    state: PlayerConstants.PlayerState
+                ) {
+                    when (state) {
+                        PlayerConstants.PlayerState.PLAYING -> {
+                            isYoutubePlaying = true
+                            btnYtPlayPause.text = "⏸"
+                            tvYoutubeStatus.text = "PLAYING"
+                        }
+                        PlayerConstants.PlayerState.PAUSED -> {
+                            isYoutubePlaying = false
+                            btnYtPlayPause.text = "▶"
+                            tvYoutubeStatus.text = "PAUSED"
+                        }
+                        PlayerConstants.PlayerState.ENDED -> {
+                            isYoutubePlaying = false
+                            btnYtPlayPause.text = "▶"
+                            if (isRepeatEnabled) {
+                                loadAndPlayVideo(projectState.currentVideoId, tvCurrentTrackTitle.text.toString())
+                            } else {
+                                playNextTrack()
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+
+                override fun onError(
+                    youTubePlayer: YouTubePlayer,
+                    error: PlayerConstants.PlayerError
+                ) {
+                    // Auto-fallback to mobile YouTube WebView on embed restriction (152-4 / 153 / etc.)
+                    switchToWebFallback(projectState.currentVideoId)
+                }
+            }, iframeOptions)
+        }
+
+        btnYoutubeMode.setOnClickListener {
+            useWebViewFallback = !useWebViewFallback
+            if (useWebViewFallback) {
+                switchToWebFallback(projectState.currentVideoId)
+            } else {
+                youtubePlayerView.visibility = View.VISIBLE
+                webViewYoutubeFallback.visibility = View.GONE
+                webViewYoutubeFallback.loadUrl("about:blank")
+                btnYoutubeMode.text = "WEB"
+                tvYoutubeStatus.text = "EMBED"
+                activeYouTubePlayer?.loadVideo(projectState.currentVideoId, 0f)
+            }
+        }
+
+        btnReloadYoutube.setOnClickListener {
+            loadAndPlayVideo(projectState.currentVideoId, tvCurrentTrackTitle.text.toString())
+        }
+
+        btnPlayYoutube.setOnClickListener { handleYoutubeSearchOrUrl() }
+        etYoutubeSearch.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                handleYoutubeSearchOrUrl()
+                true
+            } else {
+                false
+            }
+        }
+
+        btnYtShuffle.setOnClickListener {
+            isShuffleEnabled = !isShuffleEnabled
+            updateTransportButtonsUi()
+        }
+
+        btnYtRepeat.setOnClickListener {
+            isRepeatEnabled = !isRepeatEnabled
+            updateTransportButtonsUi()
+        }
+
+        btnYtPlayPause.setOnClickListener {
+            togglePlayPauseYoutube()
+        }
+
+        btnYtPrev.setOnClickListener {
+            playPreviousTrack()
+        }
+
+        btnYtNext.setOnClickListener {
+            playNextTrack()
+        }
+
+        badgeYtCaptureStatus.setOnClickListener {
+            if (!internalCapturer.isRunning()) {
+                requestBgmInternalCapture()
+            } else {
+                Toast.makeText(this, "YouTube audio terhubung aktif ke C3 BGM APP", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        updateTransportButtonsUi()
+    }
+
+    private fun switchToWebFallback(videoId: String) {
+        useWebViewFallback = true
+        youtubePlayerView.visibility = View.GONE
+        webViewYoutubeFallback.visibility = View.VISIBLE
+        btnYoutubeMode.text = "EMBED"
+        tvYoutubeStatus.text = "WEB YT"
+        activeYouTubePlayer?.pause()
+        webViewYoutubeFallback.loadUrl("https://m.youtube.com/watch?v=$videoId")
+        isYoutubePlaying = true
+        btnYtPlayPause.text = "⏸"
+    }
+
+    private fun loadAndPlayVideo(videoId: String, title: String) {
+        projectState.currentVideoId = videoId
+        tvCurrentTrackTitle.text = title
+        isYoutubePlaying = true
+        btnYtPlayPause.text = "⏸"
+
+        if (useWebViewFallback) {
+            webViewYoutubeFallback.loadUrl("https://m.youtube.com/watch?v=$videoId")
+        } else {
+            val player = activeYouTubePlayer
+            if (player != null) {
+                player.loadVideo(videoId, 0f)
+            } else {
+                switchToWebFallback(videoId)
+            }
+        }
+    }
+
+    private fun togglePlayPauseYoutube() {
+        if (useWebViewFallback) {
+            isYoutubePlaying = !isYoutubePlaying
+            val js = if (isYoutubePlaying) {
+                "var v=document.querySelector('video');if(v){v.play();}"
+            } else {
+                "var v=document.querySelector('video');if(v){v.pause();}"
+            }
+            webViewYoutubeFallback.evaluateJavascript(js, null)
+            btnYtPlayPause.text = if (isYoutubePlaying) "⏸" else "▶"
+        } else {
+            val player = activeYouTubePlayer
+            if (player != null) {
+                if (isYoutubePlaying) {
+                    player.pause()
+                } else {
+                    player.play()
+                }
+            } else {
+                loadAndPlayVideo(projectState.currentVideoId, tvCurrentTrackTitle.text.toString())
+            }
+        }
+    }
+
+    private fun playNextTrack() {
+        if (karaokePlaylist.isEmpty()) return
+        currentPlaylistIdx = if (isShuffleEnabled && karaokePlaylist.size > 1) {
+            ((currentPlaylistIdx + 1 + (System.nanoTime() % (karaokePlaylist.size - 1)).toInt()) % karaokePlaylist.size)
+        } else {
+            (currentPlaylistIdx + 1) % karaokePlaylist.size
+        }
+        val item = karaokePlaylist[currentPlaylistIdx]
+        loadAndPlayVideo(item.videoId, item.title)
+    }
+
+    private fun playPreviousTrack() {
+        if (karaokePlaylist.isEmpty()) return
+        currentPlaylistIdx = if (currentPlaylistIdx - 1 < 0) karaokePlaylist.size - 1 else currentPlaylistIdx - 1
+        val item = karaokePlaylist[currentPlaylistIdx]
+        loadAndPlayVideo(item.videoId, item.title)
+    }
+
+    private fun updateTransportButtonsUi() {
+        btnYtShuffle.isSelected = isShuffleEnabled
+        btnYtShuffle.setTextColor(if (isShuffleEnabled) 0xFF2563EB.toInt() else 0xFF475569.toInt())
+        btnYtRepeat.isSelected = isRepeatEnabled
+        btnYtRepeat.setTextColor(if (isRepeatEnabled) 0xFF2563EB.toInt() else 0xFF475569.toInt())
+        btnYtPlayPause.isSelected = true
+        btnYtPlayPause.setTextColor(0xFFFFFFFF.toInt())
+    }
+
+    private fun handleYoutubeSearchOrUrl() {
+        val raw = etYoutubeSearch.text?.toString()?.trim().orEmpty()
+        hideKeyboard()
+        if (raw.isEmpty()) {
+            showPlaylistDialog()
+            return
+        }
+
+        val extractedId = extractYoutubeId(raw)
+        if (extractedId != null) {
+            val item = KaraokeTrackItem("YouTube ($extractedId)", "Direct URL/ID", extractedId, "YT")
+            addTrackAndPlay(item)
+            return
+        }
+
+        Toast.makeText(this, "Mencari karaoke \"$raw\"...", Toast.LENGTH_SHORT).show()
+        searchExecutor.execute {
+            val results = YouTubeSearchHelper.searchTracks("$raw karaoke", 10)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (results.isEmpty()) {
+                    Toast.makeText(
+                        this,
+                        "Pencarian offline / tidak ditemukan. Menampilkan daftar cepat.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    showPlaylistDialog()
+                } else {
+                    val titles = results.map { it.title }.toTypedArray()
+                    AlertDialog.Builder(this)
+                        .setTitle("Hasil Pencarian YouTube Karaoke")
+                        .setItems(titles) { _, which ->
+                            addTrackAndPlay(results[which])
+                        }
+                        .setNegativeButton("Tutup", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun showPlaylistDialog() {
+        val titles = karaokePlaylist.map { it.title }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Antrean Lagu Karaoke")
+            .setItems(titles) { _, which ->
+                currentPlaylistIdx = which
+                val item = karaokePlaylist[which]
+                loadAndPlayVideo(item.videoId, item.title)
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun addTrackAndPlay(item: KaraokeTrackItem) {
+        val existingIdx = karaokePlaylist.indexOfFirst { it.videoId == item.videoId }
+        currentPlaylistIdx = if (existingIdx >= 0) {
+            existingIdx
+        } else {
+            karaokePlaylist.add(0, item)
+            0
+        }
+        loadAndPlayVideo(item.videoId, item.title)
+    }
+
+    private fun extractYoutubeId(input: String): String? {
+        val idOnlyRegex = Regex("^[A-Za-z0-9_-]{11}$")
+        if (idOnlyRegex.matches(input)) return input
+        val urlRegex = Regex("(?:youtube\\.com/(?:watch\\?v=|embed/|shorts/)|youtu\\.be/)([A-Za-z0-9_-]{11})")
+        return urlRegex.find(input)?.groupValues?.getOrNull(1)
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(etYoutubeSearch.windowToken, 0)
+    }
+
     private fun setupChannelStrips() {
         val accents = intArrayOf(
-            0xFF4DD0E1.toInt(),
-            0xFF81C784.toInt(),
-            0xFFFFB74D.toInt(),
-            0xFF4DD0E1.toInt()
+            ContextCompat.getColor(this, R.color.ch_c1_blue),
+            ContextCompat.getColor(this, R.color.ch_c2_green),
+            ContextCompat.getColor(this, R.color.ch_c3_orange),
+            ContextCompat.getColor(this, R.color.ch_c4_purple)
+        )
+        val pillDrawables = intArrayOf(
+            R.drawable.bg_pill_cyan,
+            R.drawable.bg_pill_green,
+            R.drawable.bg_pill_amber,
+            R.drawable.bg_pill_purple
         )
         val shortLabels = arrayOf(
             getString(R.string.ch1_name),
@@ -441,38 +837,20 @@ class MainActivity : AppCompatActivity() {
 
         stripViewsList.forEachIndexed { idx, sv ->
             val accent = accents[idx]
+            val pillBg = pillDrawables[idx]
             sv.tvName.text = shortLabels[idx]
             sv.tvName.setTextColor(accent)
+            sv.ivYoutubeBadge.visibility = if (idx == AudioEngineBridge.CH_MUSIK_YT) View.VISIBLE else View.GONE
+
+            sv.btnDenoise.setBackgroundResource(pillBg)
+            sv.btnEq.setBackgroundResource(pillBg)
+            sv.btnComp.setBackgroundResource(pillBg)
+            sv.btnPresence.setBackgroundResource(pillBg)
+
             sv.fader.accentColor = accent
-            sv.knobGain.apply {
-                minValue = -12f
-                maxValue = 24f
-                defaultValue = 0f
-                accentColor = accent
-                onValueChanged = { gain ->
-                    projectState.channels[idx].gainDb = gain
-                    AudioEngineBridge.nativeSetChannelGainDb(idx, gain)
-                    sv.tvGainVal.text = String.format(Locale.US, "G %+.0f", gain)
-                    PresetManager.notifyStateChanged()
-                }
-            }
-            sv.knobPan.apply {
-                minValue = -1f
-                maxValue = 1f
-                defaultValue = 0f
-                isBipolar = true
-                accentColor = accent
-                onValueChanged = { pan ->
-                    projectState.channels[idx].pan = pan
-                    AudioEngineBridge.nativeSetChannelPan(idx, pan)
-                    sv.tvPanVal.text = formatPan(pan)
-                    PresetManager.notifyStateChanged()
-                }
-            }
             sv.fader.onValueChanged = { db ->
                 projectState.channels[idx].faderDb = db
                 AudioEngineBridge.nativeSetChannelFaderDb(idx, db)
-                sv.tvFaderDb.text = formatStripDb(db)
                 PresetManager.notifyStateChanged()
             }
 
@@ -480,56 +858,178 @@ class MainActivity : AppCompatActivity() {
                 val ch = projectState.channels[idx]
                 ch.insertDenoise = !ch.insertDenoise
                 AudioEngineBridge.nativeSetChannelInsert(idx, AudioEngineBridge.SLOT_DENOISE, ch.insertDenoise)
-                updateTogglePill(sv.btnDenoise, ch.insertDenoise, 0xFF4DD0E1.toInt())
+                updateTogglePill(sv.btnDenoise, ch.insertDenoise, accent)
             }
+
+            // Pressing EQ opens the Interactive 3-Band EQ Modal Popup
             sv.btnEq.setOnClickListener {
-                val ch = projectState.channels[idx]
-                ch.insertEq = !ch.insertEq
-                AudioEngineBridge.nativeSetChannelInsert(idx, AudioEngineBridge.SLOT_EQ, ch.insertEq)
-                updateTogglePill(sv.btnEq, ch.insertEq, 0xFF4DD0E1.toInt())
+                showEq3BandDialog(idx, accent, pillBg)
             }
+
             sv.btnComp.setOnClickListener {
                 val ch = projectState.channels[idx]
                 ch.insertComp = !ch.insertComp
                 AudioEngineBridge.nativeSetChannelInsert(idx, AudioEngineBridge.SLOT_COMP, ch.insertComp)
-                updateTogglePill(sv.btnComp, ch.insertComp, 0xFF4DD0E1.toInt())
+                updateTogglePill(sv.btnComp, ch.insertComp, accent)
             }
+
             sv.btnPresence.setOnClickListener {
                 val ch = projectState.channels[idx]
                 ch.insertPresence = !ch.insertPresence
                 AudioEngineBridge.nativeSetChannelInsert(idx, AudioEngineBridge.SLOT_PRESENCE, ch.insertPresence)
-                updateTogglePill(sv.btnPresence, ch.insertPresence, 0xFF4DD0E1.toInt())
+                updateTogglePill(sv.btnPresence, ch.insertPresence, accent)
             }
-            sv.btnHpf.setOnClickListener {
-                val ch = projectState.channels[idx]
-                ch.hpfEnabled = !ch.hpfEnabled
-                AudioEngineBridge.nativeSetChannelHpf(idx, ch.hpfEnabled)
-                updateTogglePill(sv.btnHpf, ch.hpfEnabled, 0xFF81C784.toInt())
-            }
-            sv.btnPhase.setOnClickListener {
-                val ch = projectState.channels[idx]
-                ch.phaseInverted = !ch.phaseInverted
-                AudioEngineBridge.nativeSetChannelPhaseInvert(idx, ch.phaseInverted)
-                updateTogglePill(sv.btnPhase, ch.phaseInverted, 0xFF4DD0E1.toInt())
-            }
+
             sv.btnMute.setOnClickListener {
                 val ch = projectState.channels[idx]
                 ch.muted = !ch.muted
                 AudioEngineBridge.nativeSetChannelMute(idx, ch.muted)
                 sv.btnMute.isSelected = ch.muted
+                sv.btnMute.setTextColor(if (ch.muted) 0xFFEF4444.toInt() else 0xFF0F172A.toInt())
                 PresetManager.notifyStateChanged()
             }
+
             sv.btnSolo.setOnClickListener {
                 val ch = projectState.channels[idx]
                 ch.solo = !ch.solo
                 AudioEngineBridge.nativeSetChannelSolo(idx, ch.solo)
                 sv.btnSolo.isSelected = ch.solo
+                sv.btnSolo.setTextColor(if (ch.solo) 0xFFD97706.toInt() else 0xFF0F172A.toInt())
             }
         }
     }
 
+    private fun showEq3BandDialog(channelIdx: Int, accentColor: Int, pillDrawableRes: Int) {
+        val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_eq_3band, null)
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogView)
+            .create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        val ch = projectState.channels[channelIdx]
+        val dot = dialogView.findViewById<View>(R.id.viewEqAccentDot)
+        val tvTitle = dialogView.findViewById<TextView>(R.id.tvEqTitle)
+        val btnHpf80 = dialogView.findViewById<TextView>(R.id.btnEqHpf80)
+        val btnBypass = dialogView.findViewById<TextView>(R.id.btnEqBypass)
+        val eqCurveView = dialogView.findViewById<EqCurveView>(R.id.eqCurveView)
+        val seekLow = dialogView.findViewById<SeekBar>(R.id.seekEqLow)
+        val tvLowVal = dialogView.findViewById<TextView>(R.id.tvEqLowVal)
+        val seekMid = dialogView.findViewById<SeekBar>(R.id.seekEqMid)
+        val tvMidVal = dialogView.findViewById<TextView>(R.id.tvEqMidVal)
+        val seekHigh = dialogView.findViewById<SeekBar>(R.id.seekEqHigh)
+        val tvHighVal = dialogView.findViewById<TextView>(R.id.tvEqHighVal)
+        val btnReset = dialogView.findViewById<TextView>(R.id.btnEqReset)
+        val btnSaveClose = dialogView.findViewById<TextView>(R.id.btnEqSaveClose)
+
+        dot.setBackgroundColor(accentColor)
+        tvTitle.text = "C${channelIdx + 1} EQ • ${ch.name.removePrefix("C${channelIdx + 1} ")}"
+        btnBypass.setBackgroundResource(pillDrawableRes)
+        eqCurveView.accentColor = accentColor
+        tvLowVal.setTextColor(accentColor)
+        tvMidVal.setTextColor(accentColor)
+        tvHighVal.setTextColor(accentColor)
+        btnSaveClose.isSelected = true
+        btnSaveClose.setTextColor(0xFFFFFFFF.toInt())
+
+        fun pushEqToNativeAndRedraw() {
+            AudioEngineBridge.nativeTuneChannelEffects(
+                channelIdx,
+                ch.denoiseThreshDb,
+                ch.eqLowDb,
+                ch.eqMidDb,
+                ch.eqHighDb,
+                ch.compThreshDb,
+                ch.compRatio,
+                ch.compMakeupDb,
+                ch.presenceBoostDb
+            )
+            AudioEngineBridge.nativeSetChannelHpf(channelIdx, ch.hpfEnabled)
+            AudioEngineBridge.nativeSetChannelInsert(channelIdx, AudioEngineBridge.SLOT_EQ, ch.insertEq)
+
+            eqCurveView.lowDb = ch.eqLowDb
+            eqCurveView.midDb = ch.eqMidDb
+            eqCurveView.highDb = ch.eqHighDb
+            eqCurveView.hpfEnabled = ch.hpfEnabled
+            eqCurveView.eqEnabled = ch.insertEq
+
+            tvLowVal.text = String.format(Locale.US, "%+.1f dB", ch.eqLowDb)
+            tvMidVal.text = String.format(Locale.US, "%+.1f dB", ch.eqMidDb)
+            tvHighVal.text = String.format(Locale.US, "%+.1f dB", ch.eqHighDb)
+
+            updateTogglePill(btnHpf80, ch.hpfEnabled, 0xFF16A34A.toInt())
+            btnBypass.isSelected = ch.insertEq
+            btnBypass.text = if (ch.insertEq) "EQ ON" else "BYPASS"
+            btnBypass.setTextColor(if (ch.insertEq) accentColor else 0xFF64748B.toInt())
+
+            updateTogglePill(stripViewsList[channelIdx].btnEq, ch.insertEq, accentColor)
+        }
+
+        seekLow.progress = ((ch.eqLowDb * 10f) + 120f).roundToInt().coerceIn(0, 240)
+        seekMid.progress = ((ch.eqMidDb * 10f) + 120f).roundToInt().coerceIn(0, 240)
+        seekHigh.progress = ((ch.eqHighDb * 10f) + 120f).roundToInt().coerceIn(0, 240)
+        pushEqToNativeAndRedraw()
+
+        seekLow.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                ch.eqLowDb = (p - 120) / 10f
+                pushEqToNativeAndRedraw()
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        seekMid.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                ch.eqMidDb = (p - 120) / 10f
+                pushEqToNativeAndRedraw()
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        seekHigh.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                ch.eqHighDb = (p - 120) / 10f
+                pushEqToNativeAndRedraw()
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        btnHpf80.setOnClickListener {
+            ch.hpfEnabled = !ch.hpfEnabled
+            pushEqToNativeAndRedraw()
+        }
+
+        btnBypass.setOnClickListener {
+            ch.insertEq = !ch.insertEq
+            pushEqToNativeAndRedraw()
+        }
+
+        btnReset.setOnClickListener {
+            ch.eqLowDb = 0f
+            ch.eqMidDb = 0f
+            ch.eqHighDb = 0f
+            seekLow.progress = 120
+            seekMid.progress = 120
+            seekHigh.progress = 120
+            pushEqToNativeAndRedraw()
+        }
+
+        btnSaveClose.setOnClickListener {
+            PresetManager.notifyStateChanged()
+            dialog.dismiss()
+        }
+
+        dialog.show()
+    }
+
     private fun setupMasterBus() {
-        faderMaster.accentColor = 0xFFFFB74D.toInt()
+        val masterAccent = ContextCompat.getColor(this, R.color.master_slate)
+        faderMaster.accentColor = masterAccent
         faderMaster.onValueChanged = { db ->
             projectState.masterFaderDb = db
             AudioEngineBridge.nativeSetMasterFaderDb(db)
@@ -540,34 +1040,33 @@ class MainActivity : AppCompatActivity() {
         btnSoftLimiter.setOnClickListener {
             projectState.softLimiterEnabled = !projectState.softLimiterEnabled
             AudioEngineBridge.nativeSetSoftLimiter(projectState.softLimiterEnabled)
-            updateTogglePill(btnSoftLimiter, projectState.softLimiterEnabled, 0xFF81C784.toInt())
+            updateTogglePill(btnSoftLimiter, projectState.softLimiterEnabled, masterAccent)
+            PresetManager.notifyStateChanged()
         }
 
-        btnEditReverb.setOnClickListener { showReverbEditDialog() }
-        tvAuxRevVal.setOnClickListener { showReverbEditDialog() }
+        btnStudioGlue.setOnClickListener {
+            projectState.studioGlueEnabled = !projectState.studioGlueEnabled
+            AudioEngineBridge.nativeSetStudioGlue(projectState.studioGlueEnabled)
+            updateTogglePill(btnStudioGlue, projectState.studioGlueEnabled, 0xFF16A34A.toInt())
+            PresetManager.notifyStateChanged()
+        }
 
         knobAuxReverb.apply {
             minValue = 0f
             maxValue = 1.5f
             defaultValue = 0.85f
-            accentColor = 0xFF4DD0E1.toInt()
+            accentColor = 0xFF2563EB.toInt()
             onValueChanged = { v ->
                 projectState.auxReverbReturn = v
-                AudioEngineBridge.nativeSetAuxReturns(v, projectState.auxDelayReturn)
+                AudioEngineBridge.nativeSetAuxReverbReturn(v)
                 tvAuxRevVal.text = "REV ${(v * 100f / 1.5f).roundToInt()}%"
+                PresetManager.notifyStateChanged()
             }
         }
-
-        knobAuxDelay.apply {
-            minValue = 0f
-            maxValue = 1.5f
-            defaultValue = 0.65f
-            accentColor = 0xFFFFB74D.toInt()
-            onValueChanged = { v ->
-                projectState.auxDelayReturn = v
-                AudioEngineBridge.nativeSetAuxReturns(projectState.auxReverbReturn, v)
-                tvAuxDlyVal.text = "DLY ${(v * 100f / 1.5f).roundToInt()}%"
-            }
+        tvAuxRevVal.setOnClickListener { showReverbEditDialog() }
+        knobAuxReverb.setOnLongClickListener {
+            showReverbEditDialog()
+            true
         }
 
         btnCaptureBgm.setOnClickListener {
@@ -580,6 +1079,18 @@ class MainActivity : AppCompatActivity() {
 
         btnFloatMode.setOnClickListener {
             onFloatingModeClicked()
+        }
+
+        tvUsbInputStatus.setOnClickListener {
+            PresetManager.aecInputEnabled = !PresetManager.aecInputEnabled
+            AudioEngineBridge.nativeSetAecInputPreset(PresetManager.aecInputEnabled)
+            updateMicPresetBadge()
+            val msg = if (PresetManager.aecInputEnabled) {
+                "Mode Mic: Hardware AEC Aktif (Anti-Echo)"
+            } else {
+                "Mode Mic: STUDIO (Kejernihan Maksimal)"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
 
         tvOutputRouteStatus.setOnClickListener {
@@ -601,18 +1112,6 @@ class MainActivity : AppCompatActivity() {
             } else {
                 Toast.makeText(this, "Monitoring aktif via Headset / USB DAC", Toast.LENGTH_SHORT).show()
             }
-        }
-
-        tvFeedbackGuard.setOnClickListener {
-            PresetManager.aecInputEnabled = !PresetManager.aecInputEnabled
-            AudioEngineBridge.nativeSetAecInputPreset(PresetManager.aecInputEnabled)
-            updateMicPresetBadge()
-            val msg = if (PresetManager.aecInputEnabled) {
-                "Mode Mic: AEC Aktif (Echo Canceler)"
-            } else {
-                "Mode Mic: STUDIO (Latensi & Kejernihan Maksimal)"
-            }
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -649,23 +1148,6 @@ class MainActivity : AppCompatActivity() {
         btnFxKeyScale.setOnClickListener {
             showKeyScalePickerDialog()
         }
-
-        seekFxMix.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (!fromUser || isSyncingUi) return
-                projectState.fxMix = progress / 100f
-                tvFxMixVal.text = "$progress%"
-                AudioEngineBridge.nativeSetVocalFxScale(
-                    projectState.fxKeyRoot,
-                    projectState.fxScaleMode,
-                    projectState.fxMix
-                )
-                PresetManager.notifyStateChanged()
-            }
-
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
     }
 
     private fun applyVocalFxState() {
@@ -681,8 +1163,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showKeyScalePickerDialog() {
-        val options = mutableListOf<String>()
-        val pairs = mutableListOf<Pair<Int, Int>>()
+        val options = mutableListOf("AUTO (Deteksi Musik C3 Otomatis)")
+        val pairs = mutableListOf(-1 to -1)
         val scaleFullNames = listOf("Major", "Minor", "Chromatic")
         PresetManager.scaleNames.forEachIndexed { scaleIdx, _ ->
             if (scaleIdx == 2) {
@@ -695,17 +1177,28 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        val currentSelection = pairs.indexOfFirst {
-            it.first == projectState.fxKeyRoot && it.second == projectState.fxScaleMode
-        }.coerceAtLeast(0)
+        val currentSelection = if (projectState.fxAutoKey) {
+            0
+        } else {
+            pairs.indexOfFirst {
+                it.first == projectState.fxKeyRoot && it.second == projectState.fxScaleMode
+            }.coerceAtLeast(1)
+        }
 
         AlertDialog.Builder(this)
-            .setTitle("Tangga Nada (Auto Tone & Super Harmony)")
+            .setTitle("Tangga Nada (Auto-Key Sync & Harmoni)")
             .setSingleChoiceItems(options.toTypedArray(), currentSelection) { dialog, which ->
-                val (keyIdx, scaleIdx) = pairs[which]
-                projectState.fxKeyRoot = keyIdx
-                projectState.fxScaleMode = scaleIdx
-                AudioEngineBridge.nativeSetVocalFxScale(keyIdx, scaleIdx, projectState.fxMix)
+                if (which == 0) {
+                    projectState.fxAutoKey = true
+                    AudioEngineBridge.nativeSetVocalFxAutoKey(true)
+                } else {
+                    val (keyIdx, scaleIdx) = pairs[which]
+                    projectState.fxAutoKey = false
+                    projectState.fxKeyRoot = keyIdx
+                    projectState.fxScaleMode = scaleIdx
+                    AudioEngineBridge.nativeSetVocalFxAutoKey(false)
+                    AudioEngineBridge.nativeSetVocalFxScale(keyIdx, scaleIdx, projectState.fxMix)
+                }
                 syncVocalFxUi()
                 PresetManager.notifyStateChanged()
                 dialog.dismiss()
@@ -732,7 +1225,7 @@ class MainActivity : AppCompatActivity() {
                 .setTitle("Aktifkan Jendela Mengambang")
                 .setMessage(
                     "Izinkan rsp/live tampil di atas aplikasi lain agar Vocal FX Pad, Mixer, " +
-                        "dan Reverb/Echo bisa mengambang dan di-hide ke gelembung saat membuka aplikasi karaoke/live."
+                        "dan Reverb bisa mengambang dan di-hide ke gelembung."
                 )
                 .setPositiveButton("Izinkan") { _, _ ->
                     pendingStartFloatAfterOverlayGrant = true
@@ -786,14 +1279,6 @@ class MainActivity : AppCompatActivity() {
         val seekRoom = dialogView.findViewById<SeekBar>(R.id.seekVerbRoom)
         val tvDamp = dialogView.findViewById<TextView>(R.id.tvEditDamping)
         val seekDamp = dialogView.findViewById<SeekBar>(R.id.seekVerbDamp)
-        val tvC1DelaySend = dialogView.findViewById<TextView>(R.id.tvEditC1DelaySend)
-        val seekC1DelaySend = dialogView.findViewById<SeekBar>(R.id.seekC1DelaySend)
-        val tvDelayTime = dialogView.findViewById<TextView>(R.id.tvEditDelayTime)
-        val seekDelayTime = dialogView.findViewById<SeekBar>(R.id.seekDelayTime)
-        val tvDelayFeedback = dialogView.findViewById<TextView>(R.id.tvEditDelayFeedback)
-        val seekDelayFeedback = dialogView.findViewById<SeekBar>(R.id.seekDelayFeedback)
-        val tvDelayDucking = dialogView.findViewById<TextView>(R.id.tvEditDelayDucking)
-        val seekDelayDucking = dialogView.findViewById<SeekBar>(R.id.seekDelayDucking)
         val btnClose = dialogView.findViewById<Button>(R.id.btnCloseReverbEdit)
 
         fun refreshLabelsAndNative() {
@@ -804,53 +1289,26 @@ class MainActivity : AppCompatActivity() {
             val roomPct = (projectState.reverbRoomSize * 100f).roundToInt().coerceIn(20, 95)
             val dampPct = (projectState.reverbDamping * 100f).roundToInt().coerceIn(5, 85)
 
-            val c1DlyPct = (c1.delaySend * 100f).roundToInt().coerceIn(0, 100)
-            val dlyTimeMs = projectState.delayTimeMs.roundToInt().coerceIn(120, 650)
-            val dlyFbPct = (projectState.delayFeedback * 100f).roundToInt().coerceIn(0, 68)
-            val dlyDuckPct = (projectState.delayDucking * 100f).roundToInt().coerceIn(0, 85)
-
             seekC1Send.progress = c1Pct
             tvC1Send.text = "$c1Pct%"
-
             seekC2Send.progress = c2Pct
             tvC2Send.text = "$c2Pct%"
-
             seekWidth.progress = wPct
             tvWidth.text = if (wPct >= 120) "$wPct% (Wide L/R)" else if (wPct <= 25) "$wPct% (Mono)" else "$wPct%"
-
             seekPreDelay.progress = pdMs
             tvPreDelay.text = "$pdMs ms"
-
             seekRoom.progress = (roomPct - 20).coerceIn(0, 75)
             tvRoom.text = "$roomPct%"
-
             seekDamp.progress = (dampPct - 5).coerceIn(0, 80)
             tvDamp.text = "$dampPct%"
 
-            seekC1DelaySend.progress = c1DlyPct
-            tvC1DelaySend.text = "$c1DlyPct%"
-
-            seekDelayTime.progress = (dlyTimeMs - 120).coerceIn(0, 530)
-            tvDelayTime.text = "$dlyTimeMs ms"
-
-            seekDelayFeedback.progress = dlyFbPct
-            tvDelayFeedback.text = "$dlyFbPct%"
-
-            seekDelayDucking.progress = dlyDuckPct
-            tvDelayDucking.text = "$dlyDuckPct%"
-
-            AudioEngineBridge.nativeSetChannelAuxSend(0, c1.reverbSend, c1.delaySend)
-            AudioEngineBridge.nativeSetChannelAuxSend(1, c2.reverbSend, c2.delaySend)
+            AudioEngineBridge.nativeSetChannelAuxSend(0, c1.reverbSend)
+            AudioEngineBridge.nativeSetChannelAuxSend(1, c2.reverbSend)
             AudioEngineBridge.nativeSetReverbParams(
                 projectState.reverbRoomSize,
                 projectState.reverbDamping,
                 projectState.reverbPreDelayMs,
                 projectState.reverbStereoWidth
-            )
-            AudioEngineBridge.nativeSetDelayParams(
-                projectState.delayTimeMs,
-                projectState.delayFeedback,
-                projectState.delayDucking
             )
             btnCenterMicLock.isSelected = kotlin.math.abs(c1.pan) < 0.05f
             PresetManager.notifyStateChanged()
@@ -861,8 +1319,6 @@ class MainActivity : AppCompatActivity() {
         btnCenterMicLock.setOnClickListener {
             c1.pan = 0f
             AudioEngineBridge.nativeSetChannelPan(0, 0f)
-            stripViewsList[0].knobPan.value = 0f
-            stripViewsList[0].tvPanVal.text = "C"
             btnCenterMicLock.isSelected = true
             PresetManager.notifyStateChanged()
             Toast.makeText(this, "Mic C1 dikunci di posisi CENTER", Toast.LENGTH_SHORT).show()
@@ -870,49 +1326,31 @@ class MainActivity : AppCompatActivity() {
 
         btnCharCenterWide.setOnClickListener {
             c1.pan = 0f
-            c1.reverbSend = 0.44f
-            c1.delaySend = 0.20f
-            projectState.reverbPreDelayMs = 26f
-            projectState.reverbStereoWidth = 1.72f
+            c1.reverbSend = 0.42f
+            projectState.reverbPreDelayMs = 25f
+            projectState.reverbStereoWidth = 1.70f
             projectState.reverbRoomSize = 0.72f
             projectState.reverbDamping = 0.36f
-            projectState.delayTimeMs = 310f
-            projectState.delayFeedback = 0.34f
-            projectState.delayDucking = 0.58f
-            stripViewsList[0].knobPan.value = 0f
-            stripViewsList[0].tvPanVal.text = "C"
             refreshLabelsAndNative()
         }
 
         btnCharPlate.setOnClickListener {
             c1.pan = 0f
             c1.reverbSend = 0.36f
-            c1.delaySend = 0.16f
-            projectState.reverbPreDelayMs = 18f
+            projectState.reverbPreDelayMs = 25f
             projectState.reverbStereoWidth = 1.50f
             projectState.reverbRoomSize = 0.64f
             projectState.reverbDamping = 0.28f
-            projectState.delayTimeMs = 265f
-            projectState.delayFeedback = 0.28f
-            projectState.delayDucking = 0.62f
-            stripViewsList[0].knobPan.value = 0f
-            stripViewsList[0].tvPanVal.text = "C"
             refreshLabelsAndNative()
         }
 
         btnCharHall.setOnClickListener {
             c1.pan = 0f
-            c1.reverbSend = 0.50f
-            c1.delaySend = 0.24f
-            projectState.reverbPreDelayMs = 36f
-            projectState.reverbStereoWidth = 1.85f
-            projectState.reverbRoomSize = 0.86f
-            projectState.reverbDamping = 0.46f
-            projectState.delayTimeMs = 365f
-            projectState.delayFeedback = 0.38f
-            projectState.delayDucking = 0.60f
-            stripViewsList[0].knobPan.value = 0f
-            stripViewsList[0].tvPanVal.text = "C"
+            c1.reverbSend = 0.48f
+            projectState.reverbPreDelayMs = 30f
+            projectState.reverbStereoWidth = 1.82f
+            projectState.reverbRoomSize = 0.84f
+            projectState.reverbDamping = 0.44f
             refreshLabelsAndNative()
         }
 
@@ -921,7 +1359,7 @@ class MainActivity : AppCompatActivity() {
                 if (!fromUser) return
                 c1.reverbSend = p / 100f
                 tvC1Send.text = "$p%"
-                AudioEngineBridge.nativeSetChannelAuxSend(0, c1.reverbSend, c1.delaySend)
+                AudioEngineBridge.nativeSetChannelAuxSend(0, c1.reverbSend)
                 PresetManager.notifyStateChanged()
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -933,7 +1371,7 @@ class MainActivity : AppCompatActivity() {
                 if (!fromUser) return
                 c2.reverbSend = p / 100f
                 tvC2Send.text = "$p%"
-                AudioEngineBridge.nativeSetChannelAuxSend(1, c2.reverbSend, c2.delaySend)
+                AudioEngineBridge.nativeSetChannelAuxSend(1, c2.reverbSend)
                 PresetManager.notifyStateChanged()
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -1007,65 +1445,6 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
-        seekC1DelaySend.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                c1.delaySend = p / 100f
-                tvC1DelaySend.text = "$p%"
-                AudioEngineBridge.nativeSetChannelAuxSend(0, c1.reverbSend, c1.delaySend)
-                PresetManager.notifyStateChanged()
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
-
-        seekDelayTime.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                val ms = p + 120
-                projectState.delayTimeMs = ms.toFloat()
-                tvDelayTime.text = "$ms ms"
-                AudioEngineBridge.nativeSetDelayParams(
-                    projectState.delayTimeMs,
-                    projectState.delayFeedback,
-                    projectState.delayDucking
-                )
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
-
-        seekDelayFeedback.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                projectState.delayFeedback = p / 100f
-                tvDelayFeedback.text = "$p%"
-                AudioEngineBridge.nativeSetDelayParams(
-                    projectState.delayTimeMs,
-                    projectState.delayFeedback,
-                    projectState.delayDucking
-                )
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
-
-        seekDelayDucking.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                projectState.delayDucking = p / 100f
-                tvDelayDucking.text = "$p%"
-                AudioEngineBridge.nativeSetDelayParams(
-                    projectState.delayTimeMs,
-                    projectState.delayFeedback,
-                    projectState.delayDucking
-                )
-                PresetManager.notifyStateChanged()
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
-
         btnClose.setOnClickListener { dialog.dismiss() }
         dialog.show()
     }
@@ -1086,7 +1465,7 @@ class MainActivity : AppCompatActivity() {
         spinnerPreset.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 (view as? TextView)?.apply {
-                    setTextColor(0xFF4DD0E1.toInt())
+                    setTextColor(0xFF0F172A.toInt())
                     textSize = 10f
                 }
                 if (ignorePresetCallback) {
@@ -1112,45 +1491,48 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncUiFromState() {
         isSyncingUi = true
+        val accents = intArrayOf(
+            ContextCompat.getColor(this, R.color.ch_c1_blue),
+            ContextCompat.getColor(this, R.color.ch_c2_green),
+            ContextCompat.getColor(this, R.color.ch_c3_orange),
+            ContextCompat.getColor(this, R.color.ch_c4_purple)
+        )
         projectState.channels.forEachIndexed { idx, ch ->
             val sv = stripViewsList[idx]
-            updateTogglePill(sv.btnDenoise, ch.insertDenoise, 0xFF4DD0E1.toInt())
-            updateTogglePill(sv.btnEq, ch.insertEq, 0xFF4DD0E1.toInt())
-            updateTogglePill(sv.btnComp, ch.insertComp, 0xFF4DD0E1.toInt())
-            updateTogglePill(sv.btnPresence, ch.insertPresence, 0xFF4DD0E1.toInt())
-            updateTogglePill(sv.btnHpf, ch.hpfEnabled, 0xFF81C784.toInt())
-            updateTogglePill(sv.btnPhase, ch.phaseInverted, 0xFF4DD0E1.toInt())
+            val accent = accents[idx]
+            updateTogglePill(sv.btnDenoise, ch.insertDenoise, accent)
+            updateTogglePill(sv.btnEq, ch.insertEq, accent)
+            updateTogglePill(sv.btnComp, ch.insertComp, accent)
+            updateTogglePill(sv.btnPresence, ch.insertPresence, accent)
 
-            sv.knobGain.value = ch.gainDb
-            sv.tvGainVal.text = String.format(Locale.US, "G %+.0f", ch.gainDb)
             sv.fader.currentDb = ch.faderDb
-            sv.tvFaderDb.text = formatStripDb(ch.faderDb)
-            sv.knobPan.value = ch.pan
-            sv.tvPanVal.text = formatPan(ch.pan)
             sv.btnMute.isSelected = ch.muted
+            sv.btnMute.setTextColor(if (ch.muted) 0xFFEF4444.toInt() else 0xFF0F172A.toInt())
             sv.btnSolo.isSelected = ch.solo
+            sv.btnSolo.setTextColor(if (ch.solo) 0xFFD97706.toInt() else 0xFF0F172A.toInt())
         }
 
+        val masterAccent = ContextCompat.getColor(this, R.color.master_slate)
         faderMaster.currentDb = projectState.masterFaderDb
         tvMasterDb.text = formatDb(projectState.masterFaderDb)
-        updateTogglePill(btnSoftLimiter, projectState.softLimiterEnabled, 0xFF81C784.toInt())
+        updateTogglePill(btnSoftLimiter, projectState.softLimiterEnabled, masterAccent)
+        updateTogglePill(btnStudioGlue, projectState.studioGlueEnabled, 0xFF16A34A.toInt())
         knobAuxReverb.value = projectState.auxReverbReturn
         tvAuxRevVal.text = "REV ${(projectState.auxReverbReturn * 100f / 1.5f).roundToInt()}%"
-        knobAuxDelay.value = projectState.auxDelayReturn
-        tvAuxDlyVal.text = "DLY ${(projectState.auxDelayReturn * 100f / 1.5f).roundToInt()}%"
 
         syncVocalFxUi()
         isSyncingUi = false
     }
 
     private fun syncVocalFxUi() {
-        val keyLabel = PresetManager.keyNames.getOrElse(projectState.fxKeyRoot) { "C" }
-        val scaleLabel = PresetManager.scaleNames.getOrElse(projectState.fxScaleMode) { "MAJ" }
-        btnFxKeyScale.text = "KEY: $keyLabel $scaleLabel"
-
-        val mixPct = (projectState.fxMix * 100f).roundToInt().coerceIn(0, 100)
-        seekFxMix.progress = mixPct
-        tvFxMixVal.text = "$mixPct%"
+        if (projectState.fxAutoKey) {
+            val detKey = if (PresetManager.engineStarted) AudioEngineBridge.nativeGetDetectedKey() else -1
+            btnFxKeyScale.text = "KEY: AUTO (${PresetManager.formatDetectedKeyLabel(detKey)})"
+        } else {
+            val keyLabel = PresetManager.keyNames.getOrElse(projectState.fxKeyRoot) { "C" }
+            val scaleLabel = PresetManager.scaleNames.getOrElse(projectState.fxScaleMode) { "MAJ" }
+            btnFxKeyScale.text = "KEY: $keyLabel $scaleLabel"
+        }
 
         val anyFx = projectState.fxAutoTune ||
             projectState.fxSuperHarmony ||
@@ -1158,12 +1540,17 @@ class MainActivity : AppCompatActivity() {
             projectState.fxDeepOctave ||
             projectState.fxMegaphone
 
-        updateTogglePill(btnFxAutoTune, projectState.fxAutoTune, 0xFF4DD0E1.toInt())
-        updateTogglePill(btnFxHarmony, projectState.fxSuperHarmony, 0xFF4DD0E1.toInt())
-        updateTogglePill(btnFxDoubler, projectState.fxDoubler, 0xFF81C784.toInt())
-        updateTogglePill(btnFxOctave, projectState.fxDeepOctave, 0xFFFFB74D.toInt())
-        updateTogglePill(btnFxMegaphone, projectState.fxMegaphone, 0xFFFFB74D.toInt())
-        updateTogglePill(btnFxNatural, !anyFx, 0xFF81C784.toInt())
+        updateFxPadVisual(btnFxAutoTune, projectState.fxAutoTune)
+        updateFxPadVisual(btnFxHarmony, projectState.fxSuperHarmony)
+        updateFxPadVisual(btnFxDoubler, projectState.fxDoubler)
+        updateFxPadVisual(btnFxOctave, projectState.fxDeepOctave)
+        updateFxPadVisual(btnFxMegaphone, projectState.fxMegaphone)
+        updateFxPadVisual(btnFxNatural, !anyFx)
+    }
+
+    private fun updateFxPadVisual(view: TextView, active: Boolean) {
+        view.isSelected = active
+        view.setTextColor(if (active) 0xFFFFFFFF.toInt() else 0xFF0F172A.toInt())
     }
 
     private fun requestAudioPermissionsAndStart() {
@@ -1226,14 +1613,7 @@ class MainActivity : AppCompatActivity() {
         PresetManager.lockedInputDeviceId = newInputId
         PresetManager.lockedOutputDeviceId = newOutputId
 
-        if (usbInput != null) {
-            tvUsbInputStatus.text = "OTG: USB"
-            updateTogglePill(tvUsbInputStatus, true, 0xFF81C784.toInt())
-        } else {
-            tvUsbInputStatus.text = "IN: MIC"
-            updateTogglePill(tvUsbInputStatus, true, 0xFF4DD0E1.toInt())
-        }
-
+        updateMicPresetBadge(usbConnected = usbInput != null)
         AudioEngineBridge.nativeSetHeadsetConnected(PresetManager.hasHeadsetOrDac)
         updateMonitorBadge()
 
@@ -1246,45 +1626,39 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateMicPresetBadge() {
-        if (PresetManager.aecInputEnabled) {
-            tvFeedbackGuard.text = "MIC: AEC"
-            tvFeedbackGuard.setTextColor(0xFF4DD0E1.toInt())
-            tvFeedbackGuard.isSelected = true
-        } else {
-            tvFeedbackGuard.text = "MIC: STD"
-            tvFeedbackGuard.setTextColor(0xFF81C784.toInt())
-            tvFeedbackGuard.isSelected = true
-        }
+    private fun updateMicPresetBadge(usbConnected: Boolean = PresetManager.lockedInputDeviceId > 0) {
+        val label = if (usbConnected) "OTG: USB" else "IN: MIC"
+        tvUsbInputStatus.text = if (PresetManager.aecInputEnabled) "$label (AEC)" else label
+        tvUsbInputStatus.isSelected = true
+        tvUsbInputStatus.setTextColor(if (usbConnected) 0xFF16A34A.toInt() else 0xFF2563EB.toInt())
     }
 
     private fun updateMonitorBadge() {
         when {
             PresetManager.hasHeadsetOrDac -> {
-                tvOutputRouteStatus.text = "MON: HEADSET/DAC"
+                tvOutputRouteStatus.text = "MON: HEADSET"
                 tvOutputRouteStatus.setBackgroundResource(R.drawable.bg_pill_green)
                 tvOutputRouteStatus.isSelected = true
-                tvOutputRouteStatus.setTextColor(0xFF81C784.toInt())
+                tvOutputRouteStatus.setTextColor(0xFF16A34A.toInt())
             }
             PresetManager.speakerMonitorOverride -> {
-                tvOutputRouteStatus.text = "MON: SPK (AEC)"
+                tvOutputRouteStatus.text = "MON: SPK AEC"
                 tvOutputRouteStatus.setBackgroundResource(R.drawable.bg_pill_amber)
                 tvOutputRouteStatus.isSelected = true
-                tvOutputRouteStatus.setTextColor(0xFFFFB74D.toInt())
+                tvOutputRouteStatus.setTextColor(0xFFEA580C.toInt())
             }
             else -> {
                 tvOutputRouteStatus.text = "MON: SAFE"
                 tvOutputRouteStatus.setBackgroundResource(R.drawable.bg_pill_amber)
                 tvOutputRouteStatus.isSelected = false
-                tvOutputRouteStatus.setTextColor(0xFFFFB74D.toInt())
+                tvOutputRouteStatus.setTextColor(0xFFEA580C.toInt())
             }
         }
     }
 
     private fun updateLatencyBadge() {
-        val sr = AudioEngineBridge.nativeGetSampleRate()
-        val lat = AudioEngineBridge.nativeGetLatencyMs()
-        tvLatencyBadge.text = String.format(Locale.US, "OBOE %dkHz • %.1fms • SHARED", sr / 1000, lat)
+        val sr = AudioEngineBridge.nativeGetSampleRate().takeIf { it > 0 } ?: 48000
+        tvLatencyBadge.text = String.format(Locale.US, "OBOE %dkHz", sr / 1000)
     }
 
     private fun requestBgmInternalCapture() {
@@ -1300,27 +1674,21 @@ class MainActivity : AppCompatActivity() {
     private fun updateCaptureButtonUi(active: Boolean) {
         btnCaptureBgm.isSelected = active
         btnCaptureBgm.text = if (active) "BGM -> C3 ON" else getString(R.string.btn_capture_bgm)
-        btnCaptureBgm.setTextColor(if (active) 0xFF4DD0E1.toInt() else 0xFFECEFF4.toInt())
+        btnCaptureBgm.setTextColor(if (active) 0xFFEA580C.toInt() else 0xFF475569.toInt())
+
+        if (::badgeYtCaptureStatus.isInitialized) {
+            badgeYtCaptureStatus.isSelected = active
+            badgeYtCaptureStatus.text = if (active) "YT -> C3 BGM APP (LIVE)" else "YT -> C3 BGM APP"
+            badgeYtCaptureStatus.setTextColor(if (active) 0xFFEA580C.toInt() else 0xFF64748B.toInt())
+        }
     }
 
     private fun updateTogglePill(view: TextView, active: Boolean, activeTextColor: Int) {
         view.isSelected = active
-        view.setTextColor(if (active) activeTextColor else 0xFF9AA4B2.toInt())
+        view.setTextColor(if (active) activeTextColor else 0xFF64748B.toInt())
     }
 
     private fun formatDb(db: Float): String {
         return if (db <= -35.8f) "-∞ dB" else String.format(Locale.US, "%+.1fdB", db)
-    }
-
-    private fun formatStripDb(db: Float): String {
-        return if (db <= -35.8f) "-∞" else String.format(Locale.US, "%+.1f", db)
-    }
-
-    private fun formatPan(pan: Float): String {
-        return when {
-            pan < -0.06f -> "L${(-pan * 100f).roundToInt()}"
-            pan > 0.06f -> "R${(pan * 100f).roundToInt()}"
-            else -> "C"
-        }
     }
 }

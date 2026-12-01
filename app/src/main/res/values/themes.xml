@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.RspLive" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="android:windowBackground">@color/studio_bg</item>
-        <item name="android:statusBarColor">@color/studio_bg</item>
-        <item name="android:navigationBarColor">@color/studio_bg</item>
-        <item name="colorPrimary">@color/studio_cyan</item>
-        <item name="colorSecondary">@color/studio_green</item>
-        <item name="colorTertiary">@color/studio_orange</item>
-        <item name="colorSurface">@color/studio_panel</item>
-        <item name="colorOnSurface">@color/studio_text_primary</item>
+    <style name="Theme.RspLive" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowBackground">@color/daylight_bg</item>
+        <item name="android:statusBarColor">@color/daylight_card</item>
+        <item name="android:navigationBarColor">@color/daylight_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="colorPrimary">@color/ch_c1_blue</item>
+        <item name="colorSecondary">@color/ch_c2_green</item>
+        <item name="colorTertiary">@color/ch_c3_orange</item>
+        <item name="colorSurface">@color/daylight_card</item>
+        <item name="colorOnSurface">@color/daylight_text_primary</item>
     </style>
 </resources>

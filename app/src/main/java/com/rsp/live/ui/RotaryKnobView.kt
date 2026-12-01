@@ -15,9 +15,8 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Pro Digital Console Rotary Encoder with 13-LED Collar Ring,
- * brushed metallic cap shading, and bipolar/unipolar arc sweep.
- * Supports smooth vertical drag and double-tap reset.
+ * Clean Daylight Rotary Encoder with 13-LED Collar Ring, brushed silver aluminum
+ * knob body, and crisp arc sweep. Supports smooth vertical drag & double-tap reset.
  */
 class RotaryKnobView @JvmOverloads constructor(
     context: Context,
@@ -38,7 +37,7 @@ class RotaryKnobView @JvmOverloads constructor(
             }
         }
 
-    var accentColor: Int = 0xFF4DD0E1.toInt()
+    var accentColor: Int = 0xFF2563EB.toInt()
         set(c) {
             field = c
             arcActivePaint.color = c
@@ -52,7 +51,7 @@ class RotaryKnobView @JvmOverloads constructor(
     private var lastTouchY = 0f
 
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF20252E.toInt()
+        color = 0xFFE2E8F0.toInt()
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
@@ -62,7 +61,7 @@ class RotaryKnobView @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
     }
     private val ledDimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF262B36.toInt()
+        color = 0xFFCBD5E1.toInt()
         style = Paint.Style.FILL
     }
     private val ledActivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -73,7 +72,7 @@ class RotaryKnobView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
     private val bodyBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF4A5365.toInt()
+        color = 0xFF94A3B8.toInt()
         style = Paint.Style.STROKE
         strokeWidth = 1.6f
     }
@@ -103,22 +102,22 @@ class RotaryKnobView @JvmOverloads constructor(
         if (size <= 0f) return
 
         val density = resources.displayMetrics.density
-        val strokeW = (2.2f * density).coerceAtLeast(1.8f)
+        val strokeW = (2.4f * density).coerceAtLeast(2f)
         trackPaint.strokeWidth = strokeW
         arcActivePaint.strokeWidth = strokeW
-        pointerPaint.strokeWidth = (2.2f * density).coerceAtLeast(1.8f)
+        pointerPaint.strokeWidth = (2.4f * density).coerceAtLeast(2f)
 
         val cx = w * 0.5f
         val cy = h * 0.5f
         val ledRingRadius = size * 0.45f
-        val arcRadius = size * 0.38f
+        val arcRadius = size * 0.37f
         arcRect.set(cx - arcRadius, cy - arcRadius, cx + arcRadius, cy + arcRadius)
 
         val norm = ((value - minValue) / (maxValue - minValue)).coerceIn(0f, 1f)
 
-        // Outer 13-LED Collar Ring (like digital mixing console encoders)
+        // Outer 13-LED Collar Ring
         val totalDots = 13
-        val dotRadius = (1.15f * density).coerceAtLeast(1.2f)
+        val dotRadius = (1.25f * density).coerceAtLeast(1.2f)
         for (i in 0 until totalDots) {
             val dotNorm = i.toFloat() / (totalDots - 1).toFloat()
             val angleDeg = 135f + dotNorm * 270f
@@ -135,7 +134,7 @@ class RotaryKnobView @JvmOverloads constructor(
             canvas.drawCircle(dx, dy, dotRadius, if (isLit) ledActivePaint else ledDimPaint)
         }
 
-        // Inner Arc Track
+        // Arc Track
         canvas.drawArc(arcRect, 135f, 270f, false, trackPaint)
         if (isBipolar) {
             canvas.drawArc(arcRect, 270f, (norm - 0.5f) * 270f, false, arcActivePaint)
@@ -143,13 +142,13 @@ class RotaryKnobView @JvmOverloads constructor(
             canvas.drawArc(arcRect, 135f, norm * 270f, false, arcActivePaint)
         }
 
-        // Metallic 3D Knurled Knob Body
+        // Brushed Silver Metallic Knob Cap
         val innerR = arcRadius * 0.72f
         bodyPaint.shader = RadialGradient(
             cx - innerR * 0.28f,
             cy - innerR * 0.28f,
             innerR * 1.4f,
-            intArrayOf(0xFF3E4554.toInt(), 0xFF1E222B.toInt(), 0xFF13161C.toInt()),
+            intArrayOf(0xFFFFFFFF.toInt(), 0xFFE2E8F0.toInt(), 0xFFCBD5E1.toInt()),
             floatArrayOf(0f, 0.6f, 1f),
             Shader.TileMode.CLAMP
         )

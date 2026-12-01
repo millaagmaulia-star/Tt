@@ -18,10 +18,11 @@ enum class InsertSlot : int32_t {
 /**
  * Modular Channel Strip DSP processor.
  * Signal Chain:
- *   Input Gain -> Phase Invert -> 100Hz HPF ->
- *   [Insert 0: VoiceDenoise] -> [Insert 1: ParametricEQ] ->
+ *   Input Gain -> Phase Invert -> 80Hz HPF ->
+ *   [Insert 0: VoiceDenoise] -> [Insert 1: ParametricEQ (100Hz / 2.5kHz / 10kHz)] ->
  *   [Insert 2: VocalCompressor] -> [Insert 3: PresenceBoost] ->
- *   Constant Power Panning -> Fader -> Pre/Post-Fader Aux Sends -> Master Bus
+ *   [Optional TcVocalFxProcessor on C1] -> Constant Power Panning -> Fader ->
+ *   Stereo Reverb Send & Target Bus Accumulation
  */
 class ChannelStrip {
 public:
@@ -29,9 +30,8 @@ public:
     void reset();
 
     void process(float* chL, float* chR,
-                 float* masterL, float* masterR,
+                 float* busOutL, float* busOutR,
                  float* reverbBusL, float* reverbBusR,
-                 float* delayBusL, float* delayBusR,
                  int32_t numFrames,
                  bool anyChannelSolo,
                  bool bypassMonitoringToOutput = false) noexcept;
@@ -46,10 +46,9 @@ public:
     void setSolo(bool solo) noexcept;
     void setInsertEnabled(int32_t slotIndex, bool enabled) noexcept;
     void setReverbSend(float amount) noexcept; // 0.0 .. 1.0
-    void setDelaySend(float amount) noexcept;  // 0.0 .. 1.0
     void setPreFaderAux(bool preFader) noexcept;
 
-    // Detailed effect tuning (for presets)
+    // Detailed effect tuning (3-Band EQ + Compressor + Denoise + Presence)
     void setDenoiseThreshold(float db) noexcept { mDenoise.setThresholdDb(db); }
     void setEqGains(float lowDb, float midDb, float highDb) noexcept { mEq.setGains(lowDb, midDb, highDb); }
     void setCompressorParams(float threshDb, float ratio, float makeupDb) noexcept {
@@ -68,7 +67,6 @@ public:
     bool isSolo() const noexcept { return mSolo.load(std::memory_order_relaxed); }
     bool isInsertEnabled(int32_t slotIndex) const noexcept;
     float getReverbSend() const noexcept { return mReverbSend.load(std::memory_order_relaxed); }
-    float getDelaySend() const noexcept { return mDelaySend.load(std::memory_order_relaxed); }
 
     // 60fps UI VU Meter normalized value [0.0f .. 1.0f]
     float getVuLevel() const noexcept { return mVuLevel.load(std::memory_order_relaxed); }
@@ -77,7 +75,7 @@ private:
     float mSampleRate{48000.0f};
 
     // DSP Nodes
-    HighPass100Hz mHpf;
+    HighPass80Hz mHpf;
     VoiceDenoise mDenoise;
     ParametricEQ mEq;
     VocalCompressor mCompressor;
@@ -92,7 +90,6 @@ private:
     std::atomic<bool> mMute{false};
     std::atomic<bool> mSolo{false};
     std::atomic<float> mReverbSend{0.0f};
-    std::atomic<float> mDelaySend{0.0f};
     std::atomic<bool> mPreFaderAux{false};
 
     // Smoothed linear gains (audio-thread only)
