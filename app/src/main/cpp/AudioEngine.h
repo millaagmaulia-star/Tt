@@ -79,6 +79,16 @@ public:
     void setAuxDelayReturn(float amount) noexcept {
         mAuxDelayReturn.store(clampFloat(amount, 0.0f, 1.5f), std::memory_order_relaxed);
     }
+    void setReverbParams(float roomSize, float damping, float preDelayMs, float stereoWidth) noexcept {
+        mReverb.setRoomSize(roomSize);
+        mReverb.setDamping(damping);
+        mReverb.setPreDelayMs(preDelayMs);
+        mReverb.setStereoWidth(stereoWidth);
+    }
+    void setAecInputPresetEnabled(bool enabled);
+    bool isAecInputPresetEnabled() const noexcept {
+        return mUseAecInputPreset.load(std::memory_order_relaxed);
+    }
     float getAuxReverbReturn() const noexcept { return mAuxReverbReturn.load(std::memory_order_relaxed); }
     float getAuxDelayReturn() const noexcept { return mAuxDelayReturn.load(std::memory_order_relaxed); }
 
@@ -116,6 +126,7 @@ private:
     // Anti-Feedback & Speaker Monitoring Safety
     std::atomic<bool> mHeadsetConnected{false};
     std::atomic<bool> mSpeakerMonitorOverride{false};
+    std::atomic<bool> mUseAecInputPreset{false};
     std::atomic<bool> mFeedbackGuardTriggered{false};
     float mFeedbackDuckGain{1.0f};
     int32_t mConsecutiveHotBlocks{0};

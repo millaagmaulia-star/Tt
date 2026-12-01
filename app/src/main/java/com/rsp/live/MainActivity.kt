@@ -13,21 +13,26 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.LayoutInflater
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.webkit.CookieManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.R
@@ -41,6 +46,9 @@ import com.rsp.live.ui.KaraokeTrackItem
 import com.rsp.live.ui.RotaryKnobView
 import com.rsp.live.ui.VerticalFaderView
 import com.rsp.live.ui.VuMeterView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -77,6 +85,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var vuMasterRight: VuMeterView
     private lateinit var tvMasterDb: TextView
     private lateinit var btnSoftLimiter: TextView
+    private lateinit var btnEditReverb: TextView
     private lateinit var knobAuxReverb: RotaryKnobView
     private lateinit var knobAuxDelay: RotaryKnobView
     private lateinit var tvAuxRevVal: TextView
@@ -92,7 +101,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var youtubePlayerView: YouTubePlayerView
     private lateinit var tvYoutubeStatus: TextView
+    private lateinit var btnReloadYoutube: TextView
     private var activeYouTubePlayer: YouTubePlayer? = null
+    private var pendingVideoToPlay: String? = null
     private lateinit var etYoutubeSearch: EditText
     private lateinit var btnPlayYoutube: Button
     private lateinit var rvKaraokeList: RecyclerView
@@ -109,6 +120,7 @@ class MainActivity : AppCompatActivity() {
     private var lockedOutputDeviceId: Int = -1
     private var hasHeadsetOrDac: Boolean = false
     private var speakerMonitorOverride: Boolean = false
+    private var aecInputEnabled: Boolean = false
     private var engineStarted = false
     private var ignorePresetCallback = true
 
@@ -118,16 +130,15 @@ class MainActivity : AppCompatActivity() {
                 activeYouTubePlayer?.setVolume(100)
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                // Keep both Oboe and YouTube active without pausing
+                // Keep YouTube & Oboe running together
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
-                // Re-assert normal media mode so WebView YouTube is never stranded
                 audioManager.mode = AudioManager.MODE_NORMAL
             }
         }
     }
 
-    // 60fps VU Meter & Feedback Guard polling (zero allocation per frame)
+    // 60fps VU Meter & Feedback Guard polling
     private val vuHandler = Handler(Looper.getMainLooper())
     private val vuBuffer = FloatArray(6)
     private val vuPollRunnable = object : Runnable {
@@ -146,9 +157,7 @@ class MainActivity : AppCompatActivity() {
                     tvFeedbackGuard.setTextColor(0xFFFFB74D.toInt())
                     tvFeedbackGuard.isSelected = false
                 } else {
-                    tvFeedbackGuard.text = "AEC+GUARD"
-                    tvFeedbackGuard.setTextColor(0xFF81C784.toInt())
-                    tvFeedbackGuard.isSelected = true
+                    updateMicPresetBadge()
                 }
             }
             vuHandler.postDelayed(this, 16L)
@@ -232,8 +241,10 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
+        // Enable WebView cookies so YouTube IFrame player never stalls on Error 152/153
+        CookieManager.getInstance().setAcceptCookie(true)
+
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        // Ensure normal media routing so WebView YouTube audio is never attenuated/rerouted to earpiece
         audioManager.mode = AudioManager.MODE_NORMAL
         requestCoexistenceAudioFocus()
 
@@ -343,6 +354,7 @@ class MainActivity : AppCompatActivity() {
         vuMasterRight = findViewById(R.id.vuMasterRight)
         tvMasterDb = findViewById(R.id.tvMasterDb)
         btnSoftLimiter = findViewById(R.id.btnSoftLimiter)
+        btnEditReverb = findViewById(R.id.btnEditReverb)
         knobAuxReverb = findViewById(R.id.knobAuxReverb)
         knobAuxDelay = findViewById(R.id.knobAuxDelay)
         tvAuxRevVal = findViewById(R.id.tvAuxRevVal)
@@ -350,6 +362,7 @@ class MainActivity : AppCompatActivity() {
 
         youtubePlayerView = findViewById(R.id.youtubePlayerView)
         tvYoutubeStatus = findViewById(R.id.tvYoutubeStatus)
+        btnReloadYoutube = findViewById(R.id.btnReloadYoutube)
         etYoutubeSearch = findViewById(R.id.etYoutubeSearch)
         btnPlayYoutube = findViewById(R.id.btnPlayYoutube)
         rvKaraokeList = findViewById(R.id.rvKaraokeList)
@@ -381,10 +394,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupChannelStrips() {
         val accents = intArrayOf(
-            0xFF4DD0E1.toInt(), // C1 Cyan
-            0xFF81C784.toInt(), // C2 Green
-            0xFFFFB74D.toInt(), // C3 Orange
-            0xFF4DD0E1.toInt()  // C4 Cyan
+            0xFF4DD0E1.toInt(),
+            0xFF81C784.toInt(),
+            0xFFFFB74D.toInt(),
+            0xFF4DD0E1.toInt()
         )
         val shortLabels = arrayOf(
             getString(R.string.ch1_name),
@@ -492,6 +505,9 @@ class MainActivity : AppCompatActivity() {
             updateTogglePill(btnSoftLimiter, projectState.softLimiterEnabled, 0xFF81C784.toInt())
         }
 
+        btnEditReverb.setOnClickListener { showReverbEditDialog() }
+        tvAuxRevVal.setOnClickListener { showReverbEditDialog() }
+
         knobAuxReverb.apply {
             minValue = 0f
             maxValue = 1.5f
@@ -524,22 +540,242 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Allow tapping monitor badge to toggle Speaker Monitor Override when no headset is plugged
         tvOutputRouteStatus.setOnClickListener {
             if (!hasHeadsetOrDac) {
                 speakerMonitorOverride = !speakerMonitorOverride
                 AudioEngineBridge.nativeSetSpeakerMonitorOverride(speakerMonitorOverride)
+                if (speakerMonitorOverride && !aecInputEnabled) {
+                    aecInputEnabled = true
+                    AudioEngineBridge.nativeSetAecInputPreset(true)
+                    updateMicPresetBadge()
+                }
                 updateMonitorBadge()
                 val msg = if (speakerMonitorOverride) {
-                    "Monitor Speaker AKTIF (dengan AEC). Gunakan headset jika terasa feedback."
+                    "Monitor Speaker AKTIF + Hardware AEC."
                 } else {
-                    "Monitor Speaker di-MUTE otomatis (aman dari pantulan/echo)."
+                    "Monitor Speaker di-MUTE otomatis (anti-echo)."
                 }
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(this, "Monitoring aktif via Headset / USB DAC", Toast.LENGTH_SHORT).show()
             }
         }
+
+        tvFeedbackGuard.setOnClickListener {
+            aecInputEnabled = !aecInputEnabled
+            AudioEngineBridge.nativeSetAecInputPreset(aecInputEnabled)
+            updateMicPresetBadge()
+            val msg = if (aecInputEnabled) {
+                "Mode Mic: AEC Aktif (Echo Canceler)"
+            } else {
+                "Mode Mic: STUDIO (Bebas Konflik Audio YouTube)"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showReverbEditDialog() {
+        val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_reverb_edit, null)
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogView)
+            .create()
+
+        val c1 = projectState.channels[0]
+        val c2 = projectState.channels[1]
+
+        val btnCenterMicLock = dialogView.findViewById<TextView>(R.id.btnCenterMicLock)
+        val btnCharCenterWide = dialogView.findViewById<TextView>(R.id.btnVerbCharCenterWide)
+        val btnCharPlate = dialogView.findViewById<TextView>(R.id.btnVerbCharPlate)
+        val btnCharHall = dialogView.findViewById<TextView>(R.id.btnVerbCharHall)
+
+        val tvC1Send = dialogView.findViewById<TextView>(R.id.tvEditC1Send)
+        val seekC1Send = dialogView.findViewById<SeekBar>(R.id.seekC1VerbSend)
+        val tvC2Send = dialogView.findViewById<TextView>(R.id.tvEditC2Send)
+        val seekC2Send = dialogView.findViewById<SeekBar>(R.id.seekC2VerbSend)
+        val tvWidth = dialogView.findViewById<TextView>(R.id.tvEditStereoWidth)
+        val seekWidth = dialogView.findViewById<SeekBar>(R.id.seekVerbWidth)
+        val tvPreDelay = dialogView.findViewById<TextView>(R.id.tvEditPreDelay)
+        val seekPreDelay = dialogView.findViewById<SeekBar>(R.id.seekVerbPreDelay)
+        val tvRoom = dialogView.findViewById<TextView>(R.id.tvEditRoomSize)
+        val seekRoom = dialogView.findViewById<SeekBar>(R.id.seekVerbRoom)
+        val tvDamp = dialogView.findViewById<TextView>(R.id.tvEditDamping)
+        val seekDamp = dialogView.findViewById<SeekBar>(R.id.seekVerbDamp)
+        val btnClose = dialogView.findViewById<Button>(R.id.btnCloseReverbEdit)
+
+        fun refreshLabelsAndNative() {
+            val c1Pct = (c1.reverbSend * 100f).roundToInt().coerceIn(0, 100)
+            val c2Pct = (c2.reverbSend * 100f).roundToInt().coerceIn(0, 100)
+            val wPct = (projectState.reverbStereoWidth * 100f).roundToInt().coerceIn(0, 200)
+            val pdMs = projectState.reverbPreDelayMs.roundToInt().coerceIn(0, 80)
+            val roomPct = (projectState.reverbRoomSize * 100f).roundToInt().coerceIn(20, 95)
+            val dampPct = (projectState.reverbDamping * 100f).roundToInt().coerceIn(5, 85)
+
+            seekC1Send.progress = c1Pct
+            tvC1Send.text = "$c1Pct%"
+
+            seekC2Send.progress = c2Pct
+            tvC2Send.text = "$c2Pct%"
+
+            seekWidth.progress = wPct
+            tvWidth.text = if (wPct >= 120) "$wPct% (Wide L/R)" else if (wPct <= 25) "$wPct% (Mono)" else "$wPct%"
+
+            seekPreDelay.progress = pdMs
+            tvPreDelay.text = "$pdMs ms"
+
+            seekRoom.progress = (roomPct - 20).coerceIn(0, 75)
+            tvRoom.text = "$roomPct%"
+
+            seekDamp.progress = (dampPct - 5).coerceIn(0, 80)
+            tvDamp.text = "$dampPct%"
+
+            AudioEngineBridge.nativeSetChannelAuxSend(0, c1.reverbSend, c1.delaySend)
+            AudioEngineBridge.nativeSetChannelAuxSend(1, c2.reverbSend, c2.delaySend)
+            AudioEngineBridge.nativeSetReverbParams(
+                projectState.reverbRoomSize,
+                projectState.reverbDamping,
+                projectState.reverbPreDelayMs,
+                projectState.reverbStereoWidth
+            )
+            btnCenterMicLock.isSelected = kotlin.math.abs(c1.pan) < 0.05f
+        }
+
+        refreshLabelsAndNative()
+
+        btnCenterMicLock.setOnClickListener {
+            c1.pan = 0f
+            AudioEngineBridge.nativeSetChannelPan(0, 0f)
+            stripViewsList[0].knobPan.value = 0f
+            stripViewsList[0].tvPanVal.text = "C"
+            btnCenterMicLock.isSelected = true
+            Toast.makeText(this, "Mic C1 dikunci di posisi CENTER", Toast.LENGTH_SHORT).show()
+        }
+
+        btnCharCenterWide.setOnClickListener {
+            c1.pan = 0f
+            c1.reverbSend = 0.44f
+            projectState.reverbPreDelayMs = 26f
+            projectState.reverbStereoWidth = 1.72f
+            projectState.reverbRoomSize = 0.72f
+            projectState.reverbDamping = 0.36f
+            stripViewsList[0].knobPan.value = 0f
+            stripViewsList[0].tvPanVal.text = "C"
+            refreshLabelsAndNative()
+        }
+
+        btnCharPlate.setOnClickListener {
+            c1.pan = 0f
+            c1.reverbSend = 0.36f
+            projectState.reverbPreDelayMs = 18f
+            projectState.reverbStereoWidth = 1.50f
+            projectState.reverbRoomSize = 0.64f
+            projectState.reverbDamping = 0.28f
+            stripViewsList[0].knobPan.value = 0f
+            stripViewsList[0].tvPanVal.text = "C"
+            refreshLabelsAndNative()
+        }
+
+        btnCharHall.setOnClickListener {
+            c1.pan = 0f
+            c1.reverbSend = 0.50f
+            projectState.reverbPreDelayMs = 36f
+            projectState.reverbStereoWidth = 1.85f
+            projectState.reverbRoomSize = 0.86f
+            projectState.reverbDamping = 0.46f
+            stripViewsList[0].knobPan.value = 0f
+            stripViewsList[0].tvPanVal.text = "C"
+            refreshLabelsAndNative()
+        }
+
+        seekC1Send.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                c1.reverbSend = p / 100f
+                tvC1Send.text = "$p%"
+                AudioEngineBridge.nativeSetChannelAuxSend(0, c1.reverbSend, c1.delaySend)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        seekC2Send.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                c2.reverbSend = p / 100f
+                tvC2Send.text = "$p%"
+                AudioEngineBridge.nativeSetChannelAuxSend(1, c2.reverbSend, c2.delaySend)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        seekWidth.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                projectState.reverbStereoWidth = p / 100f
+                tvWidth.text = if (p >= 120) "$p% (Wide L/R)" else if (p <= 25) "$p% (Mono)" else "$p%"
+                AudioEngineBridge.nativeSetReverbParams(
+                    projectState.reverbRoomSize,
+                    projectState.reverbDamping,
+                    projectState.reverbPreDelayMs,
+                    projectState.reverbStereoWidth
+                )
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        seekPreDelay.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                projectState.reverbPreDelayMs = p.toFloat()
+                tvPreDelay.text = "$p ms"
+                AudioEngineBridge.nativeSetReverbParams(
+                    projectState.reverbRoomSize,
+                    projectState.reverbDamping,
+                    projectState.reverbPreDelayMs,
+                    projectState.reverbStereoWidth
+                )
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        seekRoom.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val roomPct = p + 20
+                projectState.reverbRoomSize = roomPct / 100f
+                tvRoom.text = "$roomPct%"
+                AudioEngineBridge.nativeSetReverbParams(
+                    projectState.reverbRoomSize,
+                    projectState.reverbDamping,
+                    projectState.reverbPreDelayMs,
+                    projectState.reverbStereoWidth
+                )
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        seekDamp.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val dampPct = p + 5
+                projectState.reverbDamping = dampPct / 100f
+                tvDamp.text = "$dampPct%"
+                AudioEngineBridge.nativeSetReverbParams(
+                    projectState.reverbRoomSize,
+                    projectState.reverbDamping,
+                    projectState.reverbPreDelayMs,
+                    projectState.reverbStereoWidth
+                )
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        btnClose.setOnClickListener { dialog.dismiss() }
+        dialog.show()
     }
 
     private fun setupSamplePads() {
@@ -608,6 +844,7 @@ class MainActivity : AppCompatActivity() {
             .rel(0)
             .ivLoadPolicy(3)
             .ccLoadPolicy(0)
+            .origin("https://www.youtube.com")
             .build()
 
         youtubePlayerView.initialize(object : AbstractYouTubePlayerListener() {
@@ -615,8 +852,14 @@ class MainActivity : AppCompatActivity() {
                 activeYouTubePlayer = youTubePlayer
                 youTubePlayer.unMute()
                 youTubePlayer.setVolume(100)
-                youTubePlayer.cueVideo(projectState.currentVideoId, 0f)
-                tvYoutubeStatus.text = "YouTube Ready • Co-existence Audio Shared Aktif"
+                val targetId = pendingVideoToPlay ?: projectState.currentVideoId
+                if (pendingVideoToPlay != null) {
+                    pendingVideoToPlay = null
+                    youTubePlayer.loadVideo(targetId, 0f)
+                } else {
+                    youTubePlayer.cueVideo(targetId, 0f)
+                }
+                tvYoutubeStatus.text = "YouTube Ready • ID: $targetId"
                 tvYoutubeStatus.setTextColor(0xFF81C784.toInt())
             }
 
@@ -654,15 +897,15 @@ class MainActivity : AppCompatActivity() {
             ) {
                 val message = when (error) {
                     PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER ->
-                        "Video diblokir untuk embed oleh pemiliknya (Error 101/150). Pilih video karaoke lain."
+                        "Video ini memblokir embed (101/150). Pilih video karaoke lain."
                     PlayerConstants.PlayerError.VIDEO_NOT_FOUND ->
-                        "Video tidak ditemukan atau telah dihapus dari YouTube."
+                        "Video tidak ditemukan di YouTube."
                     PlayerConstants.PlayerError.INVALID_PARAMETER_IN_REQUEST ->
                         "URL atau Video ID YouTube tidak valid."
                     PlayerConstants.PlayerError.HTML_5_PLAYER ->
-                        "Gangguan pemutar HTML5 YouTube. Periksa koneksi internet Anda."
+                        "Gangguan player HTML5. Tekan RELOAD atau cek internet."
                     PlayerConstants.PlayerError.UNKNOWN ->
-                        "Terjadi kesalahan pemutaran YouTube. Coba video lain."
+                        "Gagal memutar video (152/embed). Coba video lain atau tekan RELOAD."
                 }
                 tvYoutubeStatus.text = "ERROR: $message"
                 tvYoutubeStatus.setTextColor(0xFFEF5350.toInt())
@@ -678,6 +921,9 @@ class MainActivity : AppCompatActivity() {
         karaokeAdapter.submitList(karaokeCatalog, projectState.currentVideoId)
 
         btnPlayYoutube.setOnClickListener { handleYouTubeSearchOrUrl() }
+        btnReloadYoutube.setOnClickListener {
+            loadYouTubeVideo(projectState.currentVideoId, "Reload (${projectState.currentVideoId})")
+        }
         etYoutubeSearch.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
                 handleYouTubeSearchOrUrl()
@@ -704,22 +950,30 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             loadYouTubeVideo(extractedId, "YouTube ($extractedId)")
-        } else {
-            val filtered = karaokeCatalog.filter {
-                it.title.contains(raw, ignoreCase = true) ||
-                    it.artist.contains(raw, ignoreCase = true) ||
-                    it.tag.contains(raw, ignoreCase = true)
-            }
-            karaokeAdapter.submitList(
-                if (filtered.isNotEmpty()) filtered else karaokeCatalog,
-                projectState.currentVideoId
-            )
-            if (filtered.isEmpty()) {
-                Toast.makeText(
-                    this,
-                    "Tempel URL atau Video ID YouTube (11 karakter) lalu tekan PLAY",
-                    Toast.LENGTH_SHORT
-                ).show()
+            return
+        }
+
+        // Live YouTube keyword search for karaoke tracks
+        tvYoutubeStatus.text = "Mencari \"$raw\" di YouTube..."
+        tvYoutubeStatus.setTextColor(0xFFFFB74D.toInt())
+        lifecycleScope.launch(Dispatchers.IO) {
+            val searchQuery = if (raw.contains("karaoke", ignoreCase = true)) raw else "$raw karaoke"
+            val found = YouTubeSearchHelper.searchTracks(searchQuery, maxResults = 12)
+            withContext(Dispatchers.Main) {
+                if (found.isNotEmpty()) {
+                    karaokeCatalog.clear()
+                    karaokeCatalog.addAll(found)
+                    karaokeAdapter.submitList(karaokeCatalog, found.first().videoId)
+                    loadYouTubeVideo(found.first().videoId, found.first().title)
+                } else {
+                    tvYoutubeStatus.text = "Tidak ada hasil. Tempel URL/ID YouTube 11 karakter."
+                    tvYoutubeStatus.setTextColor(0xFFEF5350.toInt())
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Pencarian gagal/offline. Tempel URL YouTube lalu PLAY.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         }
     }
@@ -729,14 +983,16 @@ class MainActivity : AppCompatActivity() {
         requestCoexistenceAudioFocus()
         val player = activeYouTubePlayer
         if (player == null) {
-            Toast.makeText(this, "Menunggu YouTube Player siap...", Toast.LENGTH_SHORT).show()
+            pendingVideoToPlay = videoId
+            tvYoutubeStatus.text = "Menyiapkan YouTube Player untuk $videoId..."
+            tvYoutubeStatus.setTextColor(0xFFFFB74D.toInt())
             return
         }
         player.unMute()
         player.setVolume(100)
         player.loadVideo(videoId, 0f)
         karaokeAdapter.submitList(karaokeCatalog, videoId)
-        tvYoutubeStatus.text = "Memuat: $label"
+        tvYoutubeStatus.text = "Memutar: $label"
         tvYoutubeStatus.setTextColor(0xFF4DD0E1.toInt())
     }
 
@@ -816,15 +1072,12 @@ class MainActivity : AppCompatActivity() {
         engineStarted = ok
         AudioEngineBridge.nativeSetHeadsetConnected(hasHeadsetOrDac)
         AudioEngineBridge.nativeSetSpeakerMonitorOverride(speakerMonitorOverride)
+        AudioEngineBridge.nativeSetAecInputPreset(aecInputEnabled)
         PresetManager.syncStateToNative(projectState)
+        updateMicPresetBadge()
         updateLatencyBadge()
     }
 
-    /**
-     * Locks C1 Input Stream to USB OTG Audio when connected, locks Master Output to
-     * Wired Headset / 3.5mm Jack / USB DAC, and automatically mutes mic speaker
-     * monitoring when no headset/earphone is attached to eliminate acoustic feedback.
-     */
     private fun refreshHardwareAudioRouting(restartStreams: Boolean) {
         val inputs = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
         val usbInput = inputs.firstOrNull {
@@ -851,7 +1104,7 @@ class MainActivity : AppCompatActivity() {
             tvUsbInputStatus.text = "OTG: USB AUDIO"
             updateTogglePill(tvUsbInputStatus, true, 0xFF81C784.toInt())
         } else {
-            tvUsbInputStatus.text = "IN: MIC (AEC)"
+            tvUsbInputStatus.text = "IN: MIC"
             updateTogglePill(tvUsbInputStatus, true, 0xFF4DD0E1.toInt())
         }
 
@@ -864,11 +1117,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateMicPresetBadge() {
+        if (aecInputEnabled) {
+            tvFeedbackGuard.text = "MIC: AEC"
+            tvFeedbackGuard.setTextColor(0xFF4DD0E1.toInt())
+            tvFeedbackGuard.isSelected = true
+        } else {
+            tvFeedbackGuard.text = "MIC: STD"
+            tvFeedbackGuard.setTextColor(0xFF81C784.toInt())
+            tvFeedbackGuard.isSelected = true
+        }
+    }
+
     private fun updateMonitorBadge() {
         when {
             hasHeadsetOrDac -> {
                 tvOutputRouteStatus.text = "MON: HEADSET/DAC"
-                tvOutputRouteStatus.isSelected = false
                 tvOutputRouteStatus.setBackgroundResource(R.drawable.bg_pill_green)
                 tvOutputRouteStatus.isSelected = true
                 tvOutputRouteStatus.setTextColor(0xFF81C784.toInt())

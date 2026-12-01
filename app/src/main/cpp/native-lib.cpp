@@ -156,6 +156,19 @@ Java_com_rsp_live_AudioEngineBridge_nativeSetAuxReturns(JNIEnv* /*env*/, jobject
 }
 
 JNIEXPORT void JNICALL
+Java_com_rsp_live_AudioEngineBridge_nativeSetReverbParams(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                          jfloat roomSize, jfloat damping,
+                                                          jfloat preDelayMs, jfloat stereoWidth) {
+    engine()->setReverbParams(roomSize, damping, preDelayMs, stereoWidth);
+}
+
+JNIEXPORT void JNICALL
+Java_com_rsp_live_AudioEngineBridge_nativeSetAecInputPreset(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                            jboolean enabled) {
+    engine()->setAecInputPresetEnabled(enabled == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
 Java_com_rsp_live_AudioEngineBridge_nativeTriggerSamplePad(JNIEnv* /*env*/, jobject /*thiz*/,
                                                            jint padIndex) {
     engine()->triggerSamplePad(padIndex);

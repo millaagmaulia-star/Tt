@@ -72,6 +72,15 @@ void AudioEngine::restartWithDevices(int32_t inputDeviceId, int32_t outputDevice
     mIsRunning.store(ok, std::memory_order_release);
 }
 
+void AudioEngine::setAecInputPresetEnabled(bool enabled) {
+    std::lock_guard<std::mutex> lock(mStreamLock);
+    const bool prev = mUseAecInputPreset.exchange(enabled, std::memory_order_relaxed);
+    if (prev != enabled && mIsRunning.load(std::memory_order_acquire)) {
+        closeStreamsLocked();
+        openStreamsLocked();
+    }
+}
+
 bool AudioEngine::openStreamsLocked() {
     // 1. Open Output Stream with SharingMode::Shared + PerformanceMode::LowLatency
     // SharingMode::Shared allows system/WebView YouTube audio (USAGE_MEDIA) to mix
@@ -129,9 +138,13 @@ bool AudioEngine::openStreamsLocked() {
     mConsecutiveHotBlocks = 0;
     mFeedbackGuardTriggered.store(false, std::memory_order_relaxed);
 
-    // 2. Open Input Stream with InputPreset::VoiceCommunication + SharingMode::Shared
-    // InputPreset::VoiceCommunication activates hardware Acoustic Echo Canceler (AEC)
-    // and Noise Suppression in the Android Audio HAL to eliminate acoustic echo/looping.
+    // 2. Open Input Stream in Shared mode:
+    // - VoiceRecognition (default when headset/safe-mute): full-band vocal capture that NEVER triggers
+    //   Android VoIP/Communication policy ducking or stalls Chromium WebView YouTube playback.
+    // - VoiceCommunication (when Speaker Monitor AEC is enabled): activates hardware Acoustic Echo Canceler.
+    const bool useAec = mUseAecInputPreset.load(std::memory_order_relaxed);
+    const oboe::InputPreset preset = useAec ? oboe::InputPreset::VoiceCommunication
+                                            : oboe::InputPreset::VoiceRecognition;
     auto buildInput = [&](int32_t devId) -> oboe::Result {
         oboe::AudioStreamBuilder inBuilder;
         inBuilder.setDirection(oboe::Direction::Input)
@@ -139,7 +152,7 @@ bool AudioEngine::openStreamsLocked() {
                 ->setSharingMode(oboe::SharingMode::Shared)
                 ->setFormat(oboe::AudioFormat::Float)
                 ->setSampleRate(sampleRate)
-                ->setInputPreset(oboe::InputPreset::VoiceCommunication);
+                ->setInputPreset(preset);
         if (devId != oboe::kUnspecified) {
             inBuilder.setDeviceId(devId);
         }

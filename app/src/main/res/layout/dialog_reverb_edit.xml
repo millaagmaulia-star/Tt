@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="#151820">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <!-- Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="STEREO REVERB &amp; MIC SPATIAL EDITOR"
+                android:textColor="@color/studio_cyan"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnCenterMicLock"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:background="@drawable/bg_pill_green"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:text="CENTER MIC C1"
+                android:textColor="@color/studio_green"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Dry Mic C1 tetap tajam di tengah (Center), ekor Reverb melebar ke Kanan &amp; Kiri."
+            android:textColor="@color/studio_text_secondary"
+            android:textSize="10.5sp" />
+
+        <!-- Quick Character Presets -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnVerbCharCenterWide"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pill_cyan"
+                android:gravity="center"
+                android:text="CENTER + WIDE L/R"
+                android:textColor="@color/studio_cyan"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnVerbCharPlate"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginHorizontal="2dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pill_cyan"
+                android:gravity="center"
+                android:text="VOCAL PLATE"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnVerbCharHall"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pill_cyan"
+                android:gravity="center"
+                android:text="STUDIO HALL"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- C1 Mic Reverb Send -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="C1 Mic Vokal Reverb Send"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvEditC1Send"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="38%"
+                android:textColor="@color/studio_cyan"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seekC1VerbSend"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100"
+            android:progressTint="@color/studio_cyan"
+            android:thumbTint="@color/studio_cyan" />
+
+        <!-- C2 Mic Reverb Send -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="C2 Mic Tamu Reverb Send"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvEditC2Send"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="22%"
+                android:textColor="@color/studio_green"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seekC2VerbSend"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100"
+            android:progressTint="@color/studio_green"
+            android:thumbTint="@color/studio_green" />
+
+        <!-- Stereo Width (L/R Spread) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Stereo Width (Reverb Kanan-Kiri)"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvEditStereoWidth"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="165% (Wide L/R)"
+                android:textColor="@color/studio_orange"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seekVerbWidth"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="200"
+            android:progressTint="@color/studio_orange"
+            android:thumbTint="@color/studio_orange" />
+
+        <!-- Pre-Delay (ms) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Pre-Delay (Pemisah Vokal Center &amp; Reverb)"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvEditPreDelay"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="24 ms"
+                android:textColor="@color/studio_cyan"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seekVerbPreDelay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="80"
+            android:progressTint="@color/studio_cyan"
+            android:thumbTint="@color/studio_cyan" />
+
+        <!-- Room Size / Decay -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Room Size / Decay"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvEditRoomSize"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="72%"
+                android:textColor="@color/studio_cyan"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seekVerbRoom"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="75"
+            android:progressTint="@color/studio_cyan"
+            android:thumbTint="@color/studio_cyan" />
+
+        <!-- HF Damping -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="HF Damping (Tone Hangat / Cerah)"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvEditDamping"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="38%"
+                android:textColor="@color/studio_green"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seekVerbDamp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="80"
+            android:progressTint="@color/studio_green"
+            android:thumbTint="@color/studio_green" />
+
+        <Button
+            android:id="@+id/btnCloseReverbEdit"
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="@color/studio_cyan"
+            android:text="TERAPKAN &amp; TUTUP"
+            android:textColor="@color/studio_bg"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</ScrollView>

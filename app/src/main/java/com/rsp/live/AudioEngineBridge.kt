@@ -61,6 +61,13 @@ object AudioEngineBridge {
     external fun nativeSetMasterFaderDb(db: Float)
     external fun nativeSetSoftLimiter(enabled: Boolean)
     external fun nativeSetAuxReturns(reverbReturn: Float, delayReturn: Float)
+    external fun nativeSetReverbParams(
+        roomSize: Float,
+        damping: Float,
+        preDelayMs: Float,
+        stereoWidth: Float
+    )
+    external fun nativeSetAecInputPreset(enabled: Boolean)
     external fun nativeTriggerSamplePad(padIndex: Int)
 
     external fun nativeGetVuLevels(outArray: FloatArray)

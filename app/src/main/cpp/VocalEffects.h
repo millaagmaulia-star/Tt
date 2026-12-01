@@ -273,16 +273,18 @@ private:
 };
 
 /**
- * Schroeder/Freeverb-inspired Stereo Reverb (8 parallel LP-comb + 4 series allpass per channel).
- * Zero dynamic allocation inside process().
+ * Pro Stereo Reverb (Pre-Delay + 8 parallel LP-comb + 4 series allpass + Mid/Side Stereo Width).
+ * Keeps dry centered vocals focused in Phantom Center while spreading lush reverb tail L/R.
+ * Zero dynamic allocation inside processAccumulate().
  */
 class StereoReverb {
 public:
     void prepare(float sampleRate) {
-        const float scale = sampleRate / 44100.0f;
+        mSampleRate = std::max(8000.0f, sampleRate);
+        const float scale = mSampleRate / 44100.0f;
         static constexpr int32_t kCombLengths[8] = {1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617};
         static constexpr int32_t kAllpassLengths[4] = {556, 441, 341, 225};
-        static constexpr int32_t kStereoSpread = 23;
+        static constexpr int32_t kStereoSpread = 31;
 
         for (int i = 0; i < 8; ++i) {
             mCombSizeL[i] = std::min(kMaxCombSize - 1, std::max(64, static_cast<int32_t>(kCombLengths[i] * scale)));
@@ -302,6 +304,9 @@ public:
     }
 
     void reset() noexcept {
+        mPreDelayBufL.fill(0.0f);
+        mPreDelayBufR.fill(0.0f);
+        mPreDelayWriteIdx = 0;
         for (auto& buf : mCombBufL) buf.fill(0.0f);
         for (auto& buf : mCombBufR) buf.fill(0.0f);
         for (auto& buf : mApBufL) buf.fill(0.0f);
@@ -311,23 +316,55 @@ public:
     }
 
     void setRoomSize(float room) noexcept {
-        mRoomSize.store(clampFloat(room, 0.2f, 0.94f), std::memory_order_relaxed);
+        mRoomSize.store(clampFloat(room, 0.2f, 0.95f), std::memory_order_relaxed);
     }
 
     void setDamping(float damp) noexcept {
         mDamp.store(clampFloat(damp, 0.05f, 0.85f), std::memory_order_relaxed);
     }
 
+    void setPreDelayMs(float ms) noexcept {
+        mPreDelayMs.store(clampFloat(ms, 0.0f, 80.0f), std::memory_order_relaxed);
+    }
+
+    void setStereoWidth(float width) noexcept {
+        // 0.0 = mono, 1.0 = natural stereo, 1.65 = wide L/R center-carved pro vocal reverb
+        mStereoWidth.store(clampFloat(width, 0.0f, 2.0f), std::memory_order_relaxed);
+    }
+
+    float getRoomSize() const noexcept { return mRoomSize.load(std::memory_order_relaxed); }
+    float getDamping() const noexcept { return mDamp.load(std::memory_order_relaxed); }
+    float getPreDelayMs() const noexcept { return mPreDelayMs.load(std::memory_order_relaxed); }
+    float getStereoWidth() const noexcept { return mStereoWidth.load(std::memory_order_relaxed); }
+
     void processAccumulate(const float* inL, const float* inR,
                            float* outL, float* outR, int32_t numFrames) noexcept {
-        const float feedback = 0.70f + mRoomSize.load(std::memory_order_relaxed) * 0.24f;
+        const float feedback = 0.70f + mRoomSize.load(std::memory_order_relaxed) * 0.25f;
         const float damp1 = mDamp.load(std::memory_order_relaxed);
         const float damp2 = 1.0f - damp1;
-        constexpr float kInputGain = 0.015f;
+        const int32_t preDelaySamples = std::min(
+            kMaxPreDelaySamples - 1,
+            std::max(0, static_cast<int32_t>((mPreDelayMs.load(std::memory_order_relaxed) * 0.001f) * mSampleRate))
+        );
+        const float width = mStereoWidth.load(std::memory_order_relaxed);
+        // Carve center slightly when stereo width > 1.0 so dry mic stays dominant in Center
+        const float centerCarve = clampFloat(1.0f - std::max(0.0f, width - 1.0f) * 0.42f, 0.35f, 1.0f);
+
+        constexpr float kInputGain = 0.016f;
         constexpr float kWetScale = 1.15f;
 
         for (int32_t n = 0; n < numFrames; ++n) {
-            const float inputMono = (inL[n] + inR[n]) * kInputGain;
+            // 1. Pre-delay buffer (separates dry vocal center from L/R reverb bloom)
+            mPreDelayBufL[mPreDelayWriteIdx] = inL[n];
+            mPreDelayBufR[mPreDelayWriteIdx] = inR[n];
+            int32_t readPd = mPreDelayWriteIdx - preDelaySamples;
+            if (readPd < 0) readPd += kMaxPreDelaySamples;
+            const float pdL = mPreDelayBufL[readPd];
+            const float pdR = mPreDelayBufR[readPd];
+            mPreDelayWriteIdx = (mPreDelayWriteIdx + 1 >= kMaxPreDelaySamples) ? 0 : mPreDelayWriteIdx + 1;
+
+            const float inputL = (pdL * 0.7f + pdR * 0.3f) * kInputGain;
+            const float inputR = (pdR * 0.7f + pdL * 0.3f) * kInputGain;
             float accL = 0.0f;
             float accR = 0.0f;
 
@@ -335,14 +372,14 @@ public:
                 const int32_t idxL = mCombIdxL[c];
                 const float outCombL = mCombBufL[c][idxL];
                 mCombFilterL[c] = flushDenormal(outCombL * damp2 + mCombFilterL[c] * damp1);
-                mCombBufL[c][idxL] = inputMono + mCombFilterL[c] * feedback;
+                mCombBufL[c][idxL] = inputL + mCombFilterL[c] * feedback;
                 mCombIdxL[c] = (idxL + 1 >= mCombSizeL[c]) ? 0 : idxL + 1;
                 accL += outCombL;
 
                 const int32_t idxR = mCombIdxR[c];
                 const float outCombR = mCombBufR[c][idxR];
                 mCombFilterR[c] = flushDenormal(outCombR * damp2 + mCombFilterR[c] * damp1);
-                mCombBufR[c][idxR] = inputMono + mCombFilterR[c] * feedback;
+                mCombBufR[c][idxR] = inputR + mCombFilterR[c] * feedback;
                 mCombIdxR[c] = (idxR + 1 >= mCombSizeR[c]) ? 0 : idxR + 1;
                 accR += outCombR;
             }
@@ -363,14 +400,23 @@ public:
                 accR = newR;
             }
 
-            outL[n] += accL * kWetScale;
-            outR[n] += accR * kWetScale;
+            // 2. Mid/Side Stereo Widening Matrix (Center Mic clear, Reverb wide Left & Right)
+            const float mid = 0.5f * (accL + accR) * centerCarve;
+            const float side = 0.5f * (accL - accR) * width;
+            outL[n] += (mid + side) * kWetScale;
+            outR[n] += (mid - side) * kWetScale;
         }
     }
 
 private:
+    static constexpr int32_t kMaxPreDelaySamples = 8192;
     static constexpr int32_t kMaxCombSize = 4096;
     static constexpr int32_t kMaxAllpassSize = 1536;
+
+    float mSampleRate{48000.0f};
+    std::array<float, kMaxPreDelaySamples> mPreDelayBufL{};
+    std::array<float, kMaxPreDelaySamples> mPreDelayBufR{};
+    int32_t mPreDelayWriteIdx{0};
 
     std::array<std::array<float, kMaxCombSize>, 8> mCombBufL{};
     std::array<std::array<float, kMaxCombSize>, 8> mCombBufR{};
@@ -388,8 +434,10 @@ private:
     std::array<int32_t, 4> mApIdxL{};
     std::array<int32_t, 4> mApIdxR{};
 
-    std::atomic<float> mRoomSize{0.68f};
-    std::atomic<float> mDamp{0.42f};
+    std::atomic<float> mRoomSize{0.72f};
+    std::atomic<float> mDamp{0.38f};
+    std::atomic<float> mPreDelayMs{24.0f};
+    std::atomic<float> mStereoWidth{1.60f};
 };
 
 /**

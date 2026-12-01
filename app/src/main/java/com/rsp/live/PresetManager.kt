@@ -41,6 +41,10 @@ data class MixerProjectState(
     var softLimiterEnabled: Boolean = true,
     var auxReverbReturn: Float = 0.85f,
     var auxDelayReturn: Float = 0.65f,
+    var reverbRoomSize: Float = 0.72f,
+    var reverbDamping: Float = 0.38f,
+    var reverbPreDelayMs: Float = 24.0f,
+    var reverbStereoWidth: Float = 1.65f,
     var currentVideoId: String = "jfKfPfyJRdk",
     val channels: MutableList<ChannelState> = mutableListOf(
         ChannelState(
@@ -48,12 +52,13 @@ data class MixerProjectState(
             name = "C1 MIC VOKAL OTG",
             gainDb = 4f,
             faderDb = 0f,
+            pan = 0f,
             hpfEnabled = true,
             insertDenoise = true,
             insertEq = true,
             insertComp = true,
             insertPresence = true,
-            reverbSend = 0.34f,
+            reverbSend = 0.38f,
             delaySend = 0.18f
         ),
         ChannelState(
@@ -61,12 +66,13 @@ data class MixerProjectState(
             name = "C2 MIC TAMU/INSTR",
             gainDb = 2f,
             faderDb = -2f,
+            pan = 0f,
             hpfEnabled = true,
             insertDenoise = true,
             insertEq = true,
             insertComp = false,
             insertPresence = false,
-            reverbSend = 0.20f,
+            reverbSend = 0.22f,
             delaySend = 0.08f
         ),
         ChannelState(
@@ -74,6 +80,7 @@ data class MixerProjectState(
             name = "C3 MUSIK YT INTERNAL",
             gainDb = 0f,
             faderDb = -4f,
+            pan = 0f,
             hpfEnabled = false,
             insertDenoise = false,
             insertEq = false,
@@ -87,6 +94,7 @@ data class MixerProjectState(
             name = "C4 LINE-IN",
             gainDb = 0f,
             faderDb = -6f,
+            pan = 0f,
             hpfEnabled = false,
             insertDenoise = false,
             insertEq = false,
@@ -99,8 +107,8 @@ data class MixerProjectState(
 )
 
 /**
- * Manages studio DSP presets ("Karaoke Clear", "Warm Studio", "Live Pop")
- * and JSON project serialization / export.
+ * Manages studio DSP presets ("Karaoke Clear", "Warm Studio", "Live Pop"),
+ * stereo reverb spatial parameters (Center Mic + Wide L/R Reverb), and JSON project persistence.
  */
 object PresetManager {
 
@@ -126,6 +134,7 @@ object PresetManager {
                 c1.apply {
                     gainDb = 4.5f
                     faderDb = 0.5f
+                    pan = 0f
                     hpfEnabled = true
                     insertDenoise = true
                     insertEq = true
@@ -139,18 +148,19 @@ object PresetManager {
                     compRatio = 3.5f
                     compMakeupDb = 3.0f
                     presenceBoostDb = 4.5f
-                    reverbSend = 0.34f
+                    reverbSend = 0.40f
                     delaySend = 0.18f
                 }
                 c2.apply {
                     gainDb = 2.0f
                     faderDb = -2.5f
+                    pan = 0f
                     hpfEnabled = true
                     insertDenoise = true
                     insertEq = true
                     insertComp = true
                     insertPresence = false
-                    reverbSend = 0.22f
+                    reverbSend = 0.24f
                     delaySend = 0.10f
                 }
                 c3.apply {
@@ -159,8 +169,12 @@ object PresetManager {
                     reverbSend = 0.0f
                     delaySend = 0.0f
                 }
-                state.auxReverbReturn = 0.85f
+                state.auxReverbReturn = 0.88f
                 state.auxDelayReturn = 0.60f
+                state.reverbRoomSize = 0.72f
+                state.reverbDamping = 0.36f
+                state.reverbPreDelayMs = 24f
+                state.reverbStereoWidth = 1.65f
                 state.softLimiterEnabled = true
             }
 
@@ -168,6 +182,7 @@ object PresetManager {
                 c1.apply {
                     gainDb = 3.5f
                     faderDb = 0.0f
+                    pan = 0f
                     hpfEnabled = true
                     insertDenoise = true
                     insertEq = true
@@ -181,12 +196,13 @@ object PresetManager {
                     compRatio = 3.0f
                     compMakeupDb = 2.5f
                     presenceBoostDb = 2.2f
-                    reverbSend = 0.44f
+                    reverbSend = 0.48f
                     delaySend = 0.12f
                 }
                 c2.apply {
                     gainDb = 1.5f
                     faderDb = -3.0f
+                    pan = 0f
                     hpfEnabled = true
                     insertDenoise = true
                     insertEq = true
@@ -202,8 +218,12 @@ object PresetManager {
                     eqMidDb = -0.5f
                     eqHighDb = 0.5f
                 }
-                state.auxReverbReturn = 0.95f
+                state.auxReverbReturn = 0.96f
                 state.auxDelayReturn = 0.45f
+                state.reverbRoomSize = 0.80f
+                state.reverbDamping = 0.52f
+                state.reverbPreDelayMs = 28f
+                state.reverbStereoWidth = 1.75f
                 state.softLimiterEnabled = true
             }
 
@@ -211,6 +231,7 @@ object PresetManager {
                 c1.apply {
                     gainDb = 6.0f
                     faderDb = 1.5f
+                    pan = 0f
                     hpfEnabled = true
                     insertDenoise = true
                     insertEq = true
@@ -224,12 +245,13 @@ object PresetManager {
                     compRatio = 4.5f
                     compMakeupDb = 4.5f
                     presenceBoostDb = 5.5f
-                    reverbSend = 0.30f
+                    reverbSend = 0.34f
                     delaySend = 0.26f
                 }
                 c2.apply {
                     gainDb = 3.0f
                     faderDb = -1.5f
+                    pan = 0f
                     hpfEnabled = true
                     insertDenoise = true
                     insertEq = true
@@ -246,8 +268,12 @@ object PresetManager {
                     eqHighDb = 2.0f
                 }
                 c4.faderDb = -4.0f
-                state.auxReverbReturn = 0.80f
+                state.auxReverbReturn = 0.82f
                 state.auxDelayReturn = 0.78f
+                state.reverbRoomSize = 0.65f
+                state.reverbDamping = 0.28f
+                state.reverbPreDelayMs = 18f
+                state.reverbStereoWidth = 1.55f
                 state.softLimiterEnabled = true
             }
         }
@@ -285,18 +311,28 @@ object PresetManager {
         AudioEngineBridge.nativeSetMasterFaderDb(state.masterFaderDb)
         AudioEngineBridge.nativeSetSoftLimiter(state.softLimiterEnabled)
         AudioEngineBridge.nativeSetAuxReturns(state.auxReverbReturn, state.auxDelayReturn)
+        AudioEngineBridge.nativeSetReverbParams(
+            state.reverbRoomSize,
+            state.reverbDamping,
+            state.reverbPreDelayMs,
+            state.reverbStereoWidth
+        )
     }
 
     fun toJson(state: MixerProjectState): JSONObject {
         val root = JSONObject()
         root.put("app", "rsp/live")
-        root.put("version", 1)
+        root.put("version", 2)
         root.put("savedAt", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date()))
         root.put("presetName", state.presetName)
         root.put("masterFaderDb", state.masterFaderDb.toDouble())
         root.put("softLimiterEnabled", state.softLimiterEnabled)
         root.put("auxReverbReturn", state.auxReverbReturn.toDouble())
         root.put("auxDelayReturn", state.auxDelayReturn.toDouble())
+        root.put("reverbRoomSize", state.reverbRoomSize.toDouble())
+        root.put("reverbDamping", state.reverbDamping.toDouble())
+        root.put("reverbPreDelayMs", state.reverbPreDelayMs.toDouble())
+        root.put("reverbStereoWidth", state.reverbStereoWidth.toDouble())
         root.put("currentVideoId", state.currentVideoId)
 
         val arr = JSONArray()
@@ -366,6 +402,10 @@ object PresetManager {
                 softLimiterEnabled = obj.optBoolean("softLimiterEnabled", true),
                 auxReverbReturn = obj.optDouble("auxReverbReturn", 0.85).toFloat(),
                 auxDelayReturn = obj.optDouble("auxDelayReturn", 0.65).toFloat(),
+                reverbRoomSize = obj.optDouble("reverbRoomSize", 0.72).toFloat(),
+                reverbDamping = obj.optDouble("reverbDamping", 0.38).toFloat(),
+                reverbPreDelayMs = obj.optDouble("reverbPreDelayMs", 24.0).toFloat(),
+                reverbStereoWidth = obj.optDouble("reverbStereoWidth", 1.65).toFloat(),
                 currentVideoId = obj.optString("currentVideoId", "jfKfPfyJRdk")
             )
             val arr = obj.optJSONArray("channels")
