@@ -48,7 +48,14 @@ data class MixerProjectState(
     var delayTimeMs: Float = 310f,
     var delayFeedback: Float = 0.34f,
     var delayDucking: Float = 0.55f,
-    var currentVideoId: String = "M7lc1UVf-VE",
+    var fxAutoTune: Boolean = false,
+    var fxSuperHarmony: Boolean = false,
+    var fxDoubler: Boolean = false,
+    var fxDeepOctave: Boolean = false,
+    var fxMegaphone: Boolean = false,
+    var fxKeyRoot: Int = 0,
+    var fxScaleMode: Int = 0,
+    var fxMix: Float = 0.72f,
     val channels: MutableList<ChannelState> = mutableListOf(
         ChannelState(
             index = 0,
@@ -80,7 +87,7 @@ data class MixerProjectState(
         ),
         ChannelState(
             index = 2,
-            name = "C3 MUSIK YT INTERNAL",
+            name = "C3 BGM APP",
             gainDb = 0f,
             faderDb = -4f,
             pan = 0f,
@@ -124,6 +131,36 @@ object PresetManager {
         PRESET_WARM_STUDIO,
         PRESET_LIVE_POP
     )
+
+    val keyNames = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+    val scaleNames = listOf("MAJ", "MIN", "CHROM")
+
+    @Volatile
+    var sharedState: MixerProjectState = MixerProjectState()
+    var hasHeadsetOrDac: Boolean = false
+    var speakerMonitorOverride: Boolean = false
+    var aecInputEnabled: Boolean = false
+    var engineStarted: Boolean = false
+    var isMainActivityAlive: Boolean = false
+    var internalCapturer: InternalAudioCapturer? = null
+    var lockedInputDeviceId: Int = -1
+    var lockedOutputDeviceId: Int = -1
+
+    private val stateListeners = mutableListOf<() -> Unit>()
+
+    fun addStateListener(listener: () -> Unit) {
+        if (!stateListeners.contains(listener)) {
+            stateListeners.add(listener)
+        }
+    }
+
+    fun removeStateListener(listener: () -> Unit) {
+        stateListeners.remove(listener)
+    }
+
+    fun notifyStateChanged() {
+        stateListeners.toList().forEach { it.invoke() }
+    }
 
     fun applyPreset(presetName: String, state: MixerProjectState) {
         state.presetName = presetName
@@ -334,12 +371,24 @@ object PresetManager {
             state.delayFeedback,
             state.delayDucking
         )
+        AudioEngineBridge.nativeSetVocalFxFlags(
+            state.fxAutoTune,
+            state.fxSuperHarmony,
+            state.fxDoubler,
+            state.fxDeepOctave,
+            state.fxMegaphone
+        )
+        AudioEngineBridge.nativeSetVocalFxScale(
+            state.fxKeyRoot,
+            state.fxScaleMode,
+            state.fxMix
+        )
     }
 
     fun toJson(state: MixerProjectState): JSONObject {
         val root = JSONObject()
         root.put("app", "rsp/live")
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("savedAt", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date()))
         root.put("presetName", state.presetName)
         root.put("masterFaderDb", state.masterFaderDb.toDouble())
@@ -353,7 +402,14 @@ object PresetManager {
         root.put("delayTimeMs", state.delayTimeMs.toDouble())
         root.put("delayFeedback", state.delayFeedback.toDouble())
         root.put("delayDucking", state.delayDucking.toDouble())
-        root.put("currentVideoId", state.currentVideoId)
+        root.put("fxAutoTune", state.fxAutoTune)
+        root.put("fxSuperHarmony", state.fxSuperHarmony)
+        root.put("fxDoubler", state.fxDoubler)
+        root.put("fxDeepOctave", state.fxDeepOctave)
+        root.put("fxMegaphone", state.fxMegaphone)
+        root.put("fxKeyRoot", state.fxKeyRoot)
+        root.put("fxScaleMode", state.fxScaleMode)
+        root.put("fxMix", state.fxMix.toDouble())
 
         val arr = JSONArray()
         for (ch in state.channels) {
@@ -429,7 +485,14 @@ object PresetManager {
                 delayTimeMs = obj.optDouble("delayTimeMs", 310.0).toFloat(),
                 delayFeedback = obj.optDouble("delayFeedback", 0.34).toFloat(),
                 delayDucking = obj.optDouble("delayDucking", 0.55).toFloat(),
-                currentVideoId = obj.optString("currentVideoId", "M7lc1UVf-VE")
+                fxAutoTune = obj.optBoolean("fxAutoTune", false),
+                fxSuperHarmony = obj.optBoolean("fxSuperHarmony", false),
+                fxDoubler = obj.optBoolean("fxDoubler", false),
+                fxDeepOctave = obj.optBoolean("fxDeepOctave", false),
+                fxMegaphone = obj.optBoolean("fxMegaphone", false),
+                fxKeyRoot = obj.optInt("fxKeyRoot", 0),
+                fxScaleMode = obj.optInt("fxScaleMode", 0),
+                fxMix = obj.optDouble("fxMix", 0.72).toFloat()
             )
             val arr = obj.optJSONArray("channels")
             if (arr != null && arr.length() == 4) {

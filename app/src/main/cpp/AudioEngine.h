@@ -2,8 +2,8 @@
 
 #include "AudioEffect.h"
 #include "ChannelStrip.h"
-#include "SamplePadEngine.h"
 #include "VocalEffects.h"
+#include "VocalFxProcessor.h"
 #include <oboe/Oboe.h>
 #include <array>
 #include <atomic>
@@ -95,8 +95,14 @@ public:
     float getAuxReverbReturn() const noexcept { return mAuxReverbReturn.load(std::memory_order_relaxed); }
     float getAuxDelayReturn() const noexcept { return mAuxDelayReturn.load(std::memory_order_relaxed); }
 
-    // Sample Pads
-    void triggerSamplePad(int32_t padIndex) noexcept { mSamplePads.triggerPad(padIndex); }
+    // TC-Helicon Vocal FX Pads (C1 Lead Mic)
+    void setVocalFxFlags(bool autoTune, bool superHarmony, bool doubler,
+                         bool deepOctave, bool megaphone) noexcept {
+        mVocalFx.setFlags(autoTune, superHarmony, doubler, deepOctave, megaphone);
+    }
+    void setVocalFxScale(int32_t keyRoot, int32_t scaleMode, float fxMix) noexcept {
+        mVocalFx.setMusicalScale(keyRoot, scaleMode, fxMix);
+    }
 
     // VU Meters (returns 6 floats: C1, C2, C3, C4, MasterL, MasterR)
     void getVuLevels(float outLevels[6]) const noexcept;
@@ -136,10 +142,10 @@ private:
 
     // DSP Components
     std::array<ChannelStrip, kNumChannels> mChannels;
+    TcVocalFxProcessor mVocalFx;
     StereoReverb mReverb;
     StereoDelay mDelay;
     SoftLimiter mSoftLimiter;
-    SamplePadEngine mSamplePads;
 
     // Lock-free RingBuffer for Channel 3 (Internal YouTube Audio)
     LockFreeStereoRingBuffer mYtRingBuffer{32768};

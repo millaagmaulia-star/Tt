@@ -144,6 +144,11 @@ void ChannelStrip::process(float* chL, float* chR,
     mCompressor.processStereo(chL, chR, numFrames);
     mPresence.processStereo(chL, chR, numFrames);
 
+    // 4b. TC-Helicon Vocal FX Pad Engine (Auto-Tone / Super Harmony / Doubler / Octave / Radio)
+    if (mVocalFx) {
+        mVocalFx->processStereo(chL, chR, numFrames);
+    }
+
     // 5. Constant Power Panning -> 6. Fader -> 7. Pre/Post-Fader Aux Sends -> 8. Master Bus
     float blockPeak = 0.0f;
     for (int32_t i = 0; i < numFrames; ++i) {

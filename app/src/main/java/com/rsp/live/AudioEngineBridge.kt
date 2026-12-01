@@ -19,13 +19,6 @@ object AudioEngineBridge {
     const val SLOT_COMP = 2
     const val SLOT_PRESENCE = 3
 
-    const val PAD_TEPUK_TANGAN = 0
-    const val PAD_TAWA = 1
-    const val PAD_JINGLE = 2
-    const val PAD_AIRHORN = 3
-    const val PAD_DRUM_ROLL = 4
-    const val PAD_CHEER = 5
-
     external fun nativeStart(inputDeviceId: Int, outputDeviceId: Int): Boolean
     external fun nativeStop()
     external fun nativeSetAudioDevices(inputDeviceId: Int, outputDeviceId: Int)
@@ -72,8 +65,19 @@ object AudioEngineBridge {
         feedback: Float,
         ducking: Float
     )
+    external fun nativeSetVocalFxFlags(
+        autoTune: Boolean,
+        superHarmony: Boolean,
+        doubler: Boolean,
+        deepOctave: Boolean,
+        megaphone: Boolean
+    )
+    external fun nativeSetVocalFxScale(
+        keyRoot: Int,
+        scaleMode: Int,
+        fxMix: Float
+    )
     external fun nativeSetAecInputPreset(enabled: Boolean)
-    external fun nativeTriggerSamplePad(padIndex: Int)
 
     external fun nativeGetVuLevels(outArray: FloatArray)
     external fun nativeGetSampleRate(): Int

@@ -2,6 +2,7 @@
 
 #include "AudioEffect.h"
 #include "VocalEffects.h"
+#include "VocalFxProcessor.h"
 #include <atomic>
 #include <cstdint>
 
@@ -55,6 +56,7 @@ public:
         mCompressor.setParams(threshDb, ratio, makeupDb);
     }
     void setPresenceBoost(float boostDb) noexcept { mPresence.setAmount(boostDb); }
+    void setVocalFxProcessor(TcVocalFxProcessor* fx) noexcept { mVocalFx = fx; }
 
     // Parameter Getters
     float getGainDb() const noexcept { return mGainDb.load(std::memory_order_relaxed); }
@@ -80,6 +82,7 @@ private:
     ParametricEQ mEq;
     VocalCompressor mCompressor;
     PresenceBoost mPresence;
+    TcVocalFxProcessor* mVocalFx{nullptr};
 
     // Atomic parameters
     std::atomic<float> mGainDb{0.0f};

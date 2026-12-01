@@ -1,0 +1,578 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/floatingCardRoot"
+    android:layout_width="316dp"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_floating_window"
+    android:elevation="16dp"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <!-- Draggable Top Bar: Drag Grip + Brand + Hide (Bubble) + Full App + Close -->
+    <LinearLayout
+        android:id="@+id/floatingDragHandle"
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="⋮⋮ rsp/live"
+            android:textColor="@color/studio_cyan"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvFloatVuStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="FLOAT • CENTER+L/R"
+            android:textColor="@color/studio_green"
+            android:textSize="8sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnFloatHide"
+            android:layout_width="wrap_content"
+            android:layout_height="24dp"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/bg_pill_amber"
+            android:gravity="center"
+            android:paddingHorizontal="7dp"
+            android:text="HIDE"
+            android:textColor="@color/studio_orange"
+            android:textSize="8sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnFloatExpandApp"
+            android:layout_width="wrap_content"
+            android:layout_height="24dp"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/bg_pill_cyan"
+            android:gravity="center"
+            android:paddingHorizontal="7dp"
+            android:text="FULL"
+            android:textColor="@color/studio_cyan"
+            android:textSize="8sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnFloatClose"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:background="@drawable/bg_pill_amber"
+            android:gravity="center"
+            android:text="✕"
+            android:textColor="@color/studio_red"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Floating Quick Tabs: FX PADS | MIXER | REVERB & ECHO -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="26dp"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tabFloatFx"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="3dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_pill_cyan"
+            android:gravity="center"
+            android:text="VOCAL FX"
+            android:textColor="@color/studio_cyan"
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tabFloatMix"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginHorizontal="1.5dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_pill_cyan"
+            android:gravity="center"
+            android:text="MIXER"
+            android:textColor="@color/studio_text_secondary"
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tabFloatVerb"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="3dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_pill_cyan"
+            android:gravity="center"
+            android:text="REVERB/ECHO"
+            android:textColor="@color/studio_text_secondary"
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- TAB 1: TC-HELICON VOCAL FX PADS -->
+    <LinearLayout
+        android:id="@+id/panelFloatFx"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="vertical"
+        android:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnFloatKey"
+                android:layout_width="wrap_content"
+                android:layout_height="22dp"
+                android:background="@drawable/bg_pill_amber"
+                android:gravity="center"
+                android:paddingHorizontal="8dp"
+                android:text="KEY: C MAJ"
+                android:textColor="@color/studio_orange"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="MIX"
+                android:textColor="@color/studio_text_secondary"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/seekFloatFxMix"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="100"
+                android:progress="72"
+                android:progressTint="@color/studio_cyan"
+                android:thumbTint="@color/studio_cyan" />
+
+            <TextView
+                android:id="@+id/tvFloatFxMix"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="72%"
+                android:textColor="@color/studio_cyan"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_marginTop="5dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/padFloatAutoTune"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_fx_pad"
+                android:gravity="center"
+                android:text="@string/fx_pad_autotune"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/padFloatHarmony"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginHorizontal="2dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_fx_pad"
+                android:gravity="center"
+                android:text="@string/fx_pad_harmony"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/padFloatDoubler"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="3dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_fx_pad"
+                android:gravity="center"
+                android:text="@string/fx_pad_doubler"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/padFloatOctave"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_fx_pad"
+                android:gravity="center"
+                android:text="@string/fx_pad_octave"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/padFloatMegaphone"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginHorizontal="2dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_fx_pad"
+                android:gravity="center"
+                android:text="@string/fx_pad_megaphone"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/padFloatNatural"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="3dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_fx_pad"
+                android:gravity="center"
+                android:text="@string/fx_pad_dry"
+                android:textColor="@color/studio_green"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- TAB 2: COMPACT LIVE MIXER -->
+    <LinearLayout
+        android:id="@+id/panelFloatMix"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <!-- C1 Mic Fader + Mute -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="56dp"
+                android:layout_height="wrap_content"
+                android:text="C1 MIC"
+                android:textColor="@color/studio_cyan"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/seekFloatC1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="42"
+                android:progress="36"
+                android:progressTint="@color/studio_cyan"
+                android:thumbTint="@color/studio_cyan" />
+
+            <TextView
+                android:id="@+id/btnFloatC1Mute"
+                android:layout_width="42dp"
+                android:layout_height="22dp"
+                android:background="@drawable/bg_btn_mute"
+                android:gravity="center"
+                android:text="MUTE"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="7.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- C2 Mic Tamu -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="56dp"
+                android:layout_height="wrap_content"
+                android:text="C2 TAMU"
+                android:textColor="@color/studio_green"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/seekFloatC2"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="42"
+                android:progress="34"
+                android:progressTint="@color/studio_green"
+                android:thumbTint="@color/studio_green" />
+
+            <TextView
+                android:id="@+id/tvFloatC2Val"
+                android:layout_width="42dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="-2dB"
+                android:textColor="@color/studio_green"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+
+        <!-- C3 BGM -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="56dp"
+                android:layout_height="wrap_content"
+                android:text="C3 BGM"
+                android:textColor="@color/studio_orange"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/seekFloatC3"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="42"
+                android:progress="32"
+                android:progressTint="@color/studio_orange"
+                android:thumbTint="@color/studio_orange" />
+
+            <TextView
+                android:id="@+id/tvFloatC3Val"
+                android:layout_width="42dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="-4dB"
+                android:textColor="@color/studio_orange"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+
+        <!-- Master -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="56dp"
+                android:layout_height="wrap_content"
+                android:text="MASTER"
+                android:textColor="@color/studio_text_primary"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/seekFloatMaster"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="42"
+                android:progress="36"
+                android:progressTint="@color/studio_orange"
+                android:thumbTint="@color/studio_orange" />
+
+            <TextView
+                android:id="@+id/tvFloatMasterVal"
+                android:layout_width="42dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="0dB"
+                android:textColor="@color/studio_orange"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- TAB 3: REVERB & ECHO FLOATING CONTROLS -->
+    <LinearLayout
+        android:id="@+id/panelFloatVerb"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="68dp"
+                android:layout_height="wrap_content"
+                android:text="REVERB L/R"
+                android:textColor="@color/studio_cyan"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/seekFloatVerbSend"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="100"
+                android:progress="38"
+                android:progressTint="@color/studio_cyan"
+                android:thumbTint="@color/studio_cyan" />
+
+            <TextView
+                android:id="@+id/tvFloatVerbVal"
+                android:layout_width="38dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="38%"
+                android:textColor="@color/studio_cyan"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="68dp"
+                android:layout_height="wrap_content"
+                android:text="WIDE L/R"
+                android:textColor="@color/studio_green"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/seekFloatVerbWidth"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="200"
+                android:progress="165"
+                android:progressTint="@color/studio_green"
+                android:thumbTint="@color/studio_green" />
+
+            <TextView
+                android:id="@+id/tvFloatVerbWidthVal"
+                android:layout_width="38dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="165%"
+                android:textColor="@color/studio_green"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="68dp"
+                android:layout_height="wrap_content"
+                android:text="ECHO SEND"
+                android:textColor="@color/studio_orange"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/seekFloatEchoSend"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="100"
+                android:progress="18"
+                android:progressTint="@color/studio_orange"
+                android:thumbTint="@color/studio_orange" />
+
+            <TextView
+                android:id="@+id/tvFloatEchoVal"
+                android:layout_width="38dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="18%"
+                android:textColor="@color/studio_orange"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="68dp"
+                android:layout_height="wrap_content"
+                android:text="DUCKING"
+                android:textColor="@color/studio_green"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/seekFloatDucking"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="85"
+                android:progress="55"
+                android:progressTint="@color/studio_green"
+                android:thumbTint="@color/studio_green" />
+
+            <TextView
+                android:id="@+id/tvFloatDuckVal"
+                android:layout_width="38dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="55%"
+                android:textColor="@color/studio_green"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>

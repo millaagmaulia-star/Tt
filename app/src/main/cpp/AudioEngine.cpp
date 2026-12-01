@@ -21,7 +21,8 @@ AudioEngine::AudioEngine() {
     mChannels[0].setInsertEnabled(static_cast<int32_t>(InsertSlot::Eq), true);
     mChannels[0].setInsertEnabled(static_cast<int32_t>(InsertSlot::Compressor), true);
     mChannels[0].setInsertEnabled(static_cast<int32_t>(InsertSlot::Presence), true);
-    mChannels[0].setReverbSend(0.32f);
+    mChannels[0].setVocalFxProcessor(&mVocalFx);
+    mChannels[0].setReverbSend(0.38f);
     mChannels[0].setDelaySend(0.18f);
 
     // C2: Mic Tamu / Instr
@@ -130,9 +131,9 @@ bool AudioEngine::openStreamsLocked() {
     for (auto& ch : mChannels) {
         ch.prepare(sr);
     }
+    mVocalFx.prepare(sr);
     mReverb.prepare(sr);
     mDelay.prepare(sr);
-    mSamplePads.init(sr);
     mYtRingBuffer.clear();
     mFeedbackDuckGain = 1.0f;
     mConsecutiveHotBlocks = 0;
@@ -321,10 +322,7 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* oboeStream
         mMasterR[i] += mAuxOutR[i] * revReturn;
     }
 
-    // 5. Mix Pre-loaded RAM Sample Pads into Master Bus
-    mSamplePads.mixIntoMaster(mMasterL.data(), mMasterR.data(), framesToProcess);
-
-    // 6. Master Fader + Adaptive Anti-Feedback Gain Limiter Guard
+    // 5. Master Fader + Adaptive Anti-Feedback Gain Limiter Guard
     const float targetMaster = dbToLinear(mMasterFaderDb.load(std::memory_order_relaxed));
     float preLimiterPeak = 0.0f;
     for (int32_t i = 0; i < framesToProcess; ++i) {

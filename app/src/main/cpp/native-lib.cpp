@@ -176,9 +176,24 @@ Java_com_rsp_live_AudioEngineBridge_nativeSetAecInputPreset(JNIEnv* /*env*/, job
 }
 
 JNIEXPORT void JNICALL
-Java_com_rsp_live_AudioEngineBridge_nativeTriggerSamplePad(JNIEnv* /*env*/, jobject /*thiz*/,
-                                                           jint padIndex) {
-    engine()->triggerSamplePad(padIndex);
+Java_com_rsp_live_AudioEngineBridge_nativeSetVocalFxFlags(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                          jboolean autoTune, jboolean superHarmony,
+                                                          jboolean doubler, jboolean deepOctave,
+                                                          jboolean megaphone) {
+    engine()->setVocalFxFlags(
+        autoTune == JNI_TRUE,
+        superHarmony == JNI_TRUE,
+        doubler == JNI_TRUE,
+        deepOctave == JNI_TRUE,
+        megaphone == JNI_TRUE
+    );
+}
+
+JNIEXPORT void JNICALL
+Java_com_rsp_live_AudioEngineBridge_nativeSetVocalFxScale(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                          jint keyRoot, jint scaleMode,
+                                                          jfloat fxMix) {
+    engine()->setVocalFxScale(keyRoot, scaleMode, fxMix);
 }
 
 JNIEXPORT void JNICALL

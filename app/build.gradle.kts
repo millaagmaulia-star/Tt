@@ -84,9 +84,9 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
 
-  // Ultra-low latency C++ audio engine (Prefab) & integrated YouTube Karaoke player
+  // Ultra-low latency C++ audio engine (Prefab)
   implementation(libs.oboe)
-  implementation(libs.android.youtube.player)
+  // Removed unused YouTube dependency: implementation(libs.android.youtube.player)
 
   // Minimal Compose runtime for existing template theme files
   implementation(platform(libs.androidx.compose.bom))
